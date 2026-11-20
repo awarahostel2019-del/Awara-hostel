@@ -13,6 +13,7 @@
     main{width:min(100% - 32px,640px);margin:7vh auto}.card{background:#fff;border:1px solid #e6dcc6;border-radius:22px;padding:clamp(22px,5vw,42px);box-shadow:0 12px 40px #111a3610}
     .brand{font:700 18px Georgia,serif;color:var(--navy);text-decoration:none}.eyebrow{color:#8c6e20;text-transform:uppercase;letter-spacing:.16em;font-weight:700;font-size:12px;margin-top:28px}
     h1{font:700 clamp(28px,6vw,42px)/1.12 Georgia,serif;color:var(--navy);margin:8px 0 12px}p{margin:10px 0}.quote{background:#f7f3e8;border-radius:14px;padding:18px;margin:22px 0}.quote div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.quote strong{color:var(--navy)}#paypal-buttons{max-width:420px;margin:20px auto}.status{min-height:30px;color:#34405b}.success{background:#edf7ef;border:1px solid #b8dfc0;border-radius:12px;padding:16px;margin-top:18px}.error{color:#a82424;font-weight:650}.note{font-size:14px;color:#5e667b}.back{display:inline-block;margin-top:24px;color:var(--navy)}[hidden]{display:none!important}
+    .receipt-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.receipt-actions a,.receipt-actions button{display:inline-block;border:0;border-radius:9px;padding:11px 15px;background:var(--navy);color:#fff;font:700 14px system-ui,sans-serif;text-decoration:none;cursor:pointer}.receipt-actions button{background:#f0edf5;color:var(--navy);border:1px solid #ddd7e6}.email-status{font-size:14px;color:#34405b}
   </style>
 </head>
 <body>
@@ -25,7 +26,7 @@
     <p id="fx-note" class="note" hidden>USD shown using a daily reference exchange rate from <a href="https://www.exchangerate-api.com/docs/free" target="_blank" rel="noopener">ExchangeRate-API</a>. PayPal or your card provider may apply its own conversion rate or fees.</p>
     <div id="paypal-buttons"></div>
     <p id="status" class="status" role="status" aria-live="polite">Loading secure checkout…</p>
-    <section id="success" class="success" hidden><strong>Payment received by PayPal.</strong><p id="receipt"></p><p id="confirmation-note">Keep this payment reference for your records.</p></section>
+    <section id="success" class="success" hidden><strong>Payment received by PayPal.</strong><p id="receipt"></p><p id="confirmation-note"></p><div id="receipt-actions" class="receipt-actions" hidden><a id="download-receipt" download>Download PDF receipt</a><button id="print-receipt" type="button">Print receipt</button></div><p id="email-status" class="email-status"></p></section>
   <p class="note">Payment is handled by PayPal. This page does not store card details. The website confirms your booking automatically after PayPal verifies full payment. PayPal is for international payments only.</p>
     <p><a class="back" href="/">Return to Awara Hostels</a></p>
   </article></main>

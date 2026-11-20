@@ -6,6 +6,8 @@
     "node": "22.x"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.0.0"
+    "@neondatabase/serverless": "^1.0.0",
+    "nodemailer": "^10.6.0",
+    "pdfkit": "^0.21.0"
   }
 }

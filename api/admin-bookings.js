@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const { availabilityForDay, availabilityForDays, DEFAULT_CAPACITY, MAX_CAPACITY, ensureSchema, getPool, isoDays } = require("../lib/booking-store");
 const { getAdminKey, signQuote } = require("../lib/paypal");
 const { getUsdInrRate, toUsd } = require("../lib/fx");
+const { buildReceiptPdf, sendPaymentReceiptEmail } = require("../lib/booking-receipt");
 
 const TYPES = new Set(Object.keys(MAX_CAPACITY));
 const SOURCES = new Set(["offline", "booking.com", "makemytrip", "goibibo", "hostelworld", "other"]);
@@ -96,13 +97,18 @@ module.exports = async function handler(req, res) {
       const client = await db.connect();
       try {
         await client.query("BEGIN");
-        const found = await client.query("SELECT id, amount_inr, status, payer_country, expires_at FROM awara_bookings WHERE reference=$1 FOR UPDATE", [reference]);
+        const found = await client.query(
+          `SELECT id, reference, stay_type AS "stayType", check_in::text AS "checkIn", check_out::text AS "checkOut",
+                  quantity, guest_count AS "guestCount", guest_name AS "guestName", guest_email AS "guestEmail", phone, source,
+                  amount_inr AS "amountInr", status, payer_country AS "payerCountry", expires_at AS "expiresAt"
+             FROM awara_bookings WHERE reference=$1 FOR UPDATE`, [reference],
+        );
         const booking = found.rows[0];
         if (!booking || booking.status === "cancelled") { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found or cancelled." }); }
-        const receipt = await insertPayment(client, { bookingId: booking.id, totalAmount: Number(booking.amount_inr), amountPaid: amount, method, note: body.note });
+        const receipt = await insertPayment(client, { bookingId: booking.id, totalAmount: Number(booking.amountInr), amountPaid: amount, method, note: body.note });
         const totals = await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [booking.id]);
         const paidTotal = Number(totals.rows[0].paid);
-        const minimumAdvance = Math.ceil(Number(booking.amount_inr) * 0.25);
+        const minimumAdvance = Math.ceil(Number(booking.amountInr) * 0.25);
         const canConfirm = booking.status === "awaiting_staff" && booking.payer_country === "IN" && booking.expires_at && new Date(booking.expires_at).getTime() > Date.now() && paidTotal >= minimumAdvance;
         await client.query(
           `UPDATE awara_bookings SET payment_method=$2,
@@ -113,7 +119,24 @@ module.exports = async function handler(req, res) {
           [booking.id, method, Boolean(canConfirm)],
         );
         await client.query("COMMIT");
-        return res.status(201).json({ receipt, reference, status: canConfirm ? "confirmed" : booking.status, paidTotal, minimumAdvance, balanceDue: Math.max(0, Number(booking.amount_inr) - paidTotal) });
+        const balanceDue = Math.max(0, Number(booking.amountInr) - paidTotal);
+        let receiptPdfBase64 = "";
+        let emailSent = false;
+        const receiptBooking = { ...booking, status: canConfirm ? "confirmed" : booking.status };
+        try {
+          const pdfBuffer = await buildReceiptPdf({ booking: receiptBooking, payment: receipt, paidTotal, balanceDue });
+          receiptPdfBase64 = pdfBuffer.toString("base64");
+          try {
+            const delivery = await sendPaymentReceiptEmail({ booking: receiptBooking, payment: receipt, pdfBuffer, paidTotal, balanceDue });
+            emailSent = delivery.sent;
+            if (emailSent) await db.query("UPDATE awara_payments SET receipt_email_sent_at=now() WHERE receipt_number=$1 AND receipt_email_sent_at IS NULL", [receipt.receiptNumber]);
+          } catch (emailError) {
+            console.error("[booking-receipt-email] send failed", emailError && emailError.code ? emailError.code : "email provider error");
+          }
+        } catch (receiptError) {
+          console.error("[booking-receipt] generation failed", receiptError && receiptError.code ? receiptError.code : "receipt error");
+        }
+        return res.status(201).json({ receipt, reference, status: canConfirm ? "confirmed" : booking.status, paidTotal, minimumAdvance, balanceDue, receiptPdfBase64, emailSent });
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); if (error.publicStatus) return res.status(error.publicStatus).json({ error: error.message }); throw error; }
       finally { client.release(); }
     }

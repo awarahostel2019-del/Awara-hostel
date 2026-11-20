@@ -2,6 +2,7 @@
   const status = document.getElementById("status");
   const params = new URLSearchParams(location.search);
   const quoteToken = params.get("q") || "";
+  let receiptUrl = "";
 
   function message(text, isError = false) {
     status.textContent = text;
@@ -19,6 +20,53 @@
     return result;
   }
 
+  function showReceipt(result) {
+    const reference = result.reference || "your booking";
+    const receiptNumber = result.receiptNumber || "";
+    document.getElementById("success").hidden = false;
+    document.getElementById("receipt").textContent = "Booking reference " + reference + " · " + result.amount + " " + result.currency + (receiptNumber ? " · Receipt " + receiptNumber : "") + " · PayPal capture " + result.captureId;
+    document.getElementById("paypal-buttons").hidden = true;
+
+    const note = document.getElementById("confirmation-note");
+    const emailStatus = document.getElementById("email-status");
+    if (result.bookingConfirmed) {
+      note.textContent = "Your stay is confirmed. Keep booking reference " + reference + " for your records.";
+      emailStatus.textContent = result.emailSent
+        ? "Your confirmation and PDF receipt have been emailed to the address entered with this booking."
+        : "The payment and booking are confirmed. The receipt email could not be sent, so download or print the PDF below. Please do not pay again.";
+    } else {
+      note.textContent = result.message || "PayPal received the payment, but the booking still needs Awara staff review.";
+      emailStatus.textContent = "Please contact Awara with booking reference " + reference + " before travelling. Do not make another payment while this payment is being checked.";
+    }
+
+    if (result.receiptPdfBase64) {
+      try {
+        const binary = atob(result.receiptPdfBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        if (receiptUrl) URL.revokeObjectURL(receiptUrl);
+        receiptUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        const download = document.getElementById("download-receipt");
+        download.href = receiptUrl;
+        download.download = "Awara-Receipt-" + (receiptNumber || reference).replace(/[^A-Za-z0-9-]/g, "-") + ".pdf";
+        document.getElementById("receipt-actions").hidden = false;
+        document.getElementById("print-receipt").onclick = () => {
+          const printWindow = window.open(receiptUrl, "_blank");
+          if (!printWindow) {
+            emailStatus.textContent = "Allow pop-ups to open the PDF for printing, or use Download PDF receipt.";
+            return;
+          }
+          setTimeout(() => { try { printWindow.focus(); printWindow.print(); } catch {} }, 700);
+        };
+      } catch {
+        emailStatus.textContent += " The PDF could not be opened here; contact Awara with your booking reference.";
+      }
+    } else if (result.bookingConfirmed) {
+      emailStatus.textContent += " The PDF could not be prepared on this page; contact Awara with your receipt number.";
+    }
+    message(result.bookingConfirmed ? "Payment verified and booking confirmed." : "Payment verified; Awara is checking the booking record.");
+  }
+
   async function start() {
     if (!quoteToken || quoteToken.length > 1800) {
       message("This payment link is missing or invalid. Please ask Awara for a fresh link.", true);
@@ -31,7 +79,7 @@
       document.getElementById("reference").textContent = quote.reference;
       document.getElementById("amount").textContent = `${quote.amount} ${quote.currency}`;
       if (quote.amountInr) {
-        document.getElementById("amount-inr").textContent = `₹${Number(quote.amountInr).toLocaleString("en-IN")}`;
+        document.getElementById("amount-inr").textContent = `INR ${Number(quote.amountInr).toLocaleString("en-IN")}`;
         document.getElementById("inr-row").hidden = false;
         document.getElementById("fx-note").hidden = false;
       }
@@ -49,15 +97,7 @@
           createOrder: () => post("/api/paypal/create-order", { token: quoteToken }).then((result) => result.id),
           onApprove: (data) => {
             message("Verifying payment with PayPal…");
-            return post("/api/paypal/capture-order", { token: quoteToken, orderId: data.orderID }).then((result) => {
-              document.getElementById("success").hidden = false;
-              document.getElementById("receipt").textContent = `Booking reference ${result.reference} · ${result.amount} ${result.currency} · PayPal capture ${result.captureId}`;
-              document.getElementById("confirmation-note").textContent = result.bookingConfirmed
-                ? "Your stay is confirmed. Keep this booking reference for your records."
-                : "PayPal received the payment. Awara is checking the booking record; contact us with this reference if confirmation does not appear.";
-              document.getElementById("paypal-buttons").hidden = true;
-              message("Payment verified.");
-            });
+            return post("/api/paypal/capture-order", { token: quoteToken, orderId: data.orderID }).then(showReceipt);
           },
           onCancel: () => message("Payment cancelled. No payment was captured."),
           onError: (error) => { console.error("[paypal-checkout]", error); message("PayPal could not complete this payment. Please contact Awara.", true); },
@@ -71,5 +111,6 @@
     }
   }
 
+  window.addEventListener("beforeunload", () => { if (receiptUrl) URL.revokeObjectURL(receiptUrl); });
   start();
 })();

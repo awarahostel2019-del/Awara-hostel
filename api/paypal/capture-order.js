@@ -1,5 +1,6 @@
 const { accessToken, checkOrigin, getCurrencyAmount, paypalRequest, secureHeaders, verifyQuote } = require("../../lib/paypal");
 const { ensureSchema, getPool } = require("../../lib/booking-store");
+const { buildReceiptPdf, sendPaymentReceiptEmail } = require("../../lib/booking-receipt");
 
 module.exports = async function handler(req, res) {
   secureHeaders(res);
@@ -83,10 +84,7 @@ module.exports = async function handler(req, res) {
           bookingConfirmed = current.rows[0]?.status === "confirmed" && current.rows[0]?.payment_capture_id === captureId;
         }
       }
-      if (!bookingConfirmed) {
-        return res.status(202).json({ status: "COMPLETED", reference: quote.reference, amount: quote.amount, currency: quote.currency, captureId, bookingConfirmed: false, message: "Payment was received, but the booking needs staff review. Contact Awara with this reference." });
-      }
-      const existingReceipt = await database.query("SELECT 1 FROM awara_payments WHERE provider_reference=$1", [captureId]);
+      const existingReceipt = await database.query("SELECT receipt_number FROM awara_payments WHERE provider_reference=$1", [captureId]);
       if (!existingReceipt.rowCount) {
         const sequence = await database.query("SELECT nextval('awara_receipt_sequence')::text AS value");
         const receiptNumber = `AWR-${new Date().getFullYear()}-${String(sequence.rows[0].value).padStart(6, "0")}`;
@@ -97,7 +95,54 @@ module.exports = async function handler(req, res) {
         );
       }
     }
-    return res.status(200).json({ status: "COMPLETED", reference: quote.reference, amount: quote.amount, currency: quote.currency, captureId, bookingConfirmed });
+    let receiptNumber = "";
+    let receiptPdfBase64 = "";
+    let emailSent = false;
+    if (booking) {
+      try {
+        const [bookingResult, receiptResult, totalsResult] = await Promise.all([
+          database.query(
+            `SELECT reference, stay_type AS "stayType", check_in::text AS "checkIn", check_out::text AS "checkOut",
+                    quantity, guest_count AS "guestCount", guest_name AS "guestName", guest_email AS "guestEmail", phone,
+                    source, status, amount_inr AS "amountInr"
+               FROM awara_bookings WHERE id=$1::uuid`, [quote.bookingId],
+          ),
+          database.query(
+            `SELECT receipt_number AS "receiptNumber", amount_inr AS amount, method, kind,
+                    provider_reference AS "providerReference", created_at AS "createdAt", receipt_email_sent_at AS "emailSentAt"
+               FROM awara_payments WHERE provider_reference=$1`, [captureId],
+          ),
+          database.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [quote.bookingId]),
+        ]);
+        const receiptBooking = bookingResult.rows[0];
+        const receiptPayment = receiptResult.rows[0];
+        if (receiptBooking && receiptPayment) {
+          receiptNumber = receiptPayment.receiptNumber;
+          const paidTotal = Number(totalsResult.rows[0]?.paid || quote.amountInr);
+          const balanceDue = Math.max(0, Number(receiptBooking.amountInr) - paidTotal);
+          const pdfBuffer = await buildReceiptPdf({ booking: receiptBooking, payment: receiptPayment, paidTotal, balanceDue });
+          receiptPdfBase64 = pdfBuffer.toString("base64");
+          if (receiptPayment.emailSentAt) {
+            emailSent = true;
+          } else {
+            try {
+              const delivery = await sendPaymentReceiptEmail({ booking: receiptBooking, payment: receiptPayment, pdfBuffer, paidTotal, balanceDue });
+              emailSent = delivery.sent;
+              if (emailSent) await database.query("UPDATE awara_payments SET receipt_email_sent_at=now() WHERE provider_reference=$1 AND receipt_email_sent_at IS NULL", [captureId]);
+            } catch (emailError) {
+              console.error("[booking-receipt-email] send failed", emailError && emailError.code ? emailError.code : "email provider error");
+            }
+          }
+        }
+      } catch (receiptError) {
+        console.error("[booking-receipt] generation failed", receiptError && receiptError.code ? receiptError.code : "receipt error");
+      }
+    }
+    const resultPayload = { status: "COMPLETED", reference: quote.reference, amount: quote.amount, currency: quote.currency, captureId, bookingConfirmed, receiptNumber, receiptPdfBase64, emailSent };
+    if (booking && !bookingConfirmed) {
+      return res.status(202).json({ ...resultPayload, message: "Payment was received and a receipt is available, but the booking needs staff review. Contact Awara with this reference before travelling." });
+    }
+    return res.status(200).json(resultPayload);
   } catch (error) {
     if (paymentReceived) {
       console.error("[paypal-capture-confirmation] payment received; booking update needs review", error && error.message ? error.message : "database error");

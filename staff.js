@@ -95,7 +95,8 @@
       const data = await api("/api/admin-bookings", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action:"record-payment", reference:booking.reference, amount, method:modes[modeNumber] }) });
       await load();
       const refreshed = bookings.find((b) => b.reference === booking.reference) || booking;
-      status("main-status", data.status === "confirmed" ? `Advance verified and booking ${booking.reference} is confirmed. Receipt shows the amount received.` : `Payment recorded. ₹${Number(data.minimumAdvance).toLocaleString("en-IN")} advance is needed before confirmation.`);
+      const emailNote = data.emailSent ? " Receipt PDF emailed to the guest." : booking.guestEmail ? " Guest receipt email was not sent; check the booking email setup." : " No guest email is on file; print or save the receipt for the guest.";
+      status("main-status", (data.status === "confirmed" ? `Advance verified and booking ${booking.reference} is confirmed. Receipt shows the amount received.` : `Payment recorded. ₹${Number(data.minimumAdvance).toLocaleString("en-IN")} advance is needed before confirmation.`) + emailNote);
       if (printWindow) printReceipt({ ...refreshed, paidTotal:Number(booking.paidTotal||0)+amount }, data.receipt, false, printWindow);
       else status("main-status", `Payment saved (${data.receipt.receiptNumber}). Allow pop-ups to print its receipt.`);
     } catch (error) { if (printWindow) printWindow.close(); status("main-status", error.message, true); }

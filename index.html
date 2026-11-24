@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Google tag (Google Analytics) -->
-<script async src="https://www.googletagmanager.com/gtm.js?id=G-GEEJD2F53L"></script>
+<!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-GEEJD2F53L"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
+  gtag('config', 'G-GEEJD2F53L');
 </script>
 <!-- End Google tag -->
 <meta charset="UTF-8">
@@ -417,6 +418,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
       .then(function(data){
         $('rf').textContent='Booking reference '+data.reference;
         if(data.whatsappUrl){
+          if(typeof window.gtag==='function')window.gtag('event','generate_lead');
           $('booking-result-title').textContent='Request received · contact Awara';
           $('dt').textContent=data.reason+' Estimated full stay total: '+inr(data.amountInr)+'. Your request is held until '+new Date(data.expiresAt).toLocaleString()+'. This is not a confirmed booking yet.';
           $('wa').href=data.whatsappUrl;$('wa').classList.remove('hidden');

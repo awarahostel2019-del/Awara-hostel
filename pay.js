@@ -21,6 +21,10 @@
   }
 
   function showReceipt(result) {
+    if (result.status === "COMPLETED" && result.bookingConfirmed && !window.__awaraPurchaseTracked) {
+      window.__awaraPurchaseTracked = true;
+      if (typeof window.gtag === "function") window.gtag("event", "purchase");
+    }
     const reference = result.reference || "your booking";
     const receiptNumber = result.receiptNumber || "";
     document.getElementById("success").hidden = false;

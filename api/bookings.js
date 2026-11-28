@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const { ensureSchema, getPool, isoDays, availabilityForDays } = require("../lib/booking-store");
 const { signQuote } = require("../lib/paypal");
 const { getUsdInrRate, toUsd } = require("../lib/fx");
+const { createCheckout: createPayUCheckout, isConfigured: isPayUConfigured } = require("../lib/payu");
 
 const ROOMS = Object.freeze({
   hall: { name: "Hall Dormitory", rate: 299, kind: "beds", max: 4, maxGuests: 4 },
@@ -72,7 +73,8 @@ module.exports = async function handler(req, res) {
   if (room.kind === "rooms" && quantity !== 1) return res.status(400).json({ error: "Choose one private room." });
   if (!["IN", "INT"].includes(country)) return res.status(400).json({ error: "Choose a valid payment country." });
   const twoBhkNeedsStaff = body.stayType === "twoBhk";
-  const domesticNeedsStaff = country === "IN";
+  const domesticPayuReady = country === "IN" && !twoBhkNeedsStaff && isPayUConfigured({ liveOnly: true });
+  const domesticNeedsStaff = country === "IN" && !domesticPayuReady;
   if (!twoBhkNeedsStaff && !domesticNeedsStaff && (!process.env.PAYPAL_CLIENT_ID || !process.env.PAYPAL_CLIENT_SECRET || !process.env.PAYPAL_ADMIN_KEY || process.env.PAYPAL_ENV !== "live")) return res.status(503).json({ error: "International online payment is temporarily unavailable. Please contact Awara." });
   const nightlyRate = body.stayType === "twoBhk" && guests >= 6 ? 3500 : room.rate;
   const amountInr = nightlyRate * quantity * nights;
@@ -108,7 +110,7 @@ module.exports = async function handler(req, res) {
     await client.query(
       `INSERT INTO awara_bookings (id, reference, stay_type, check_in, check_out, quantity, guest_count, guest_name, guest_email, payer_country, phone, note, status, amount_inr, amount_usd, fx_rate, fx_checked_at, payment_provider, expires_at)
        VALUES ($1::uuid,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
-      [bookingId, reference, body.stayType, checkIn, checkOut, quantity, guests, guestName, guestEmail, country, phone, note, status, amountInr, amountUsd, fx && fx.inrPerUsd, fx && fx.checkedAt, needsStaff ? (country === "IN" ? "manual" : "paypal") : "paypal", expiresAt.toISOString()],
+      [bookingId, reference, body.stayType, checkIn, checkOut, quantity, guests, guestName, guestEmail, country, phone, note, status, amountInr, amountUsd, fx && fx.inrPerUsd, fx && fx.checkedAt, needsStaff ? (country === "IN" ? "manual" : "paypal") : (country === "IN" ? "payu" : "paypal"), expiresAt.toISOString()],
     );
     await client.query("COMMIT");
   } catch (error) {
@@ -120,6 +122,48 @@ module.exports = async function handler(req, res) {
   } finally {
     if (client) client.release();
     if (db) await db.end().catch(() => {});
+  }
+
+  if (domesticPayuReady) {
+    let payuDatabase;
+    try {
+      const { txnId, checkoutUrl } = await createPayUCheckout({
+        booking: { reference, guest_name: guestName, guest_email: guestEmail, phone, amount_inr: amountInr },
+        siteUrl: "https://www.awarahostels.com",
+      });
+      payuDatabase = getPool();
+      const saved = await payuDatabase.query(
+        `UPDATE awara_bookings SET payment_order_id=$2, updated_at=now()
+          WHERE id=$1::uuid AND status='pending_payment' AND payment_provider='payu' AND expires_at>now()
+          RETURNING reference`,
+        [bookingId, txnId],
+      );
+      if (!saved.rowCount) throw new Error("PayU checkout was created but the booking hold could not be saved.");
+      return res.status(201).json({ status: "pending_payment", reference, amountInr, currency: "INR", paymentProvider: "PayU", expiresAt: expiresAt.toISOString(), paymentUrl: checkoutUrl });
+    } catch (error) {
+      console.error("[payu-checkout-create]", error && error.message ? error.message : "checkout error");
+      const cleanupDb = payuDatabase || getPool();
+      let manualFallbackReady = false;
+      try {
+        const fallback = await cleanupDb.query(
+          `UPDATE awara_bookings SET status='awaiting_staff', payment_provider='manual', payment_order_id=NULL,
+                  expires_at=now()+interval '24 hours', updated_at=now()
+            WHERE id=$1::uuid AND status='pending_payment' AND payment_provider='payu' RETURNING reference`,
+          [bookingId],
+        );
+        manualFallbackReady = Boolean(fallback.rowCount);
+      }
+      catch (cleanupError) { console.error("[payu-booking-cleanup] could not release hold", cleanupError && cleanupError.message ? cleanupError.message : "database error"); }
+      finally { if (!payuDatabase) await cleanupDb.end().catch(() => {}); }
+      if (manualFallbackReady) {
+        const fallbackExpiry = new Date(Date.now() + 24 * 3600000);
+        const message = `Hello Awara, I submitted booking request ${reference}.\nAccommodation: ${room.name}\nDates: ${checkIn} to ${checkOut} (${nights} nights)\nGuests: ${guests}\nEstimated total: ₹${amountInr.toLocaleString("en-IN")}\nName: ${guestName}\nPhone: ${phone}`;
+        return res.status(201).json({ status: "awaiting_staff", reference, amountInr, currency: "INR", expiresAt: fallbackExpiry.toISOString(), reason: "PayU could not start checkout, so no payment was taken. Awara staff will check availability and contact you.", whatsappUrl: `https://wa.me/918933013188?text=${encodeURIComponent(message)}` });
+      }
+      return res.status(503).json({ error: "PayU could not start checkout. No payment was taken; please try again or contact Awara." });
+    } finally {
+      if (payuDatabase) await payuDatabase.end().catch(() => {});
+    }
   }
 
   if (needsStaff) {
@@ -146,3 +190,4 @@ module.exports = async function handler(req, res) {
     return res.status(503).json({ error: "Could not prepare secure checkout. No payment was taken." });
   }
 };
+

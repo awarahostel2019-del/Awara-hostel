@@ -127,19 +127,20 @@ module.exports = async function handler(req, res) {
   if (domesticPayuReady) {
     let payuDatabase;
     try {
-      const { txnId, checkoutUrl } = await createPayUCheckout({
+      const { invoiceNumber, paymentUrl } = await createPayUCheckout({
         booking: { reference, guest_name: guestName, guest_email: guestEmail, phone, amount_inr: amountInr },
-        siteUrl: "https://www.awarahostels.com",
+        siteUrl: "https://awarahostels.com",
+        expiresAt,
       });
       payuDatabase = getPool();
       const saved = await payuDatabase.query(
         `UPDATE awara_bookings SET payment_order_id=$2, updated_at=now()
           WHERE id=$1::uuid AND status='pending_payment' AND payment_provider='payu' AND expires_at>now()
           RETURNING reference`,
-        [bookingId, txnId],
+        [bookingId, invoiceNumber],
       );
       if (!saved.rowCount) throw new Error("PayU checkout was created but the booking hold could not be saved.");
-      return res.status(201).json({ status: "pending_payment", reference, amountInr, currency: "INR", paymentProvider: "PayU", expiresAt: expiresAt.toISOString(), paymentUrl: checkoutUrl });
+      return res.status(201).json({ status: "pending_payment", reference, amountInr, currency: "INR", paymentProvider: "PayU", minimumPaymentInr: Math.ceil(amountInr * 0.25), expiresAt: expiresAt.toISOString(), paymentUrl });
     } catch (error) {
       console.error("[payu-checkout-create]", error && error.message ? error.message : "checkout error");
       const cleanupDb = payuDatabase || getPool();
@@ -152,9 +153,11 @@ module.exports = async function handler(req, res) {
           [bookingId],
         );
         manualFallbackReady = Boolean(fallback.rowCount);
+      } catch (cleanupError) {
+        console.error("[payu-booking-cleanup] could not release hold", cleanupError && cleanupError.message ? cleanupError.message : "database error");
+      } finally {
+        if (!payuDatabase) await cleanupDb.end().catch(() => {});
       }
-      catch (cleanupError) { console.error("[payu-booking-cleanup] could not release hold", cleanupError && cleanupError.message ? cleanupError.message : "database error"); }
-      finally { if (!payuDatabase) await cleanupDb.end().catch(() => {}); }
       if (manualFallbackReady) {
         const fallbackExpiry = new Date(Date.now() + 24 * 3600000);
         const message = `Hello Awara, I submitted booking request ${reference}.\nAccommodation: ${room.name}\nDates: ${checkIn} to ${checkOut} (${nights} nights)\nGuests: ${guests}\nEstimated total: ₹${amountInr.toLocaleString("en-IN")}\nName: ${guestName}\nPhone: ${phone}`;

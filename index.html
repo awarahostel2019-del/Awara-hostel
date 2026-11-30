@@ -428,7 +428,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
         }
         if(data.paymentProvider==='PayU'){
           $('booking-result-title').textContent='Dates available · continue to PayU';
-          $('dt').textContent='Full stay total: '+inr(data.amountInr)+'. Your booking will be confirmed after PayU verifies the payment. A PDF receipt will open after payment.';
+          $('dt').textContent='Full stay total: '+inr(data.amountInr)+'. Pay at least '+inr(data.minimumPaymentInr||Math.ceil(data.amountInr*0.25))+' as advance. Your booking confirms after PayU verifies the advance and the dates remain available. A PDF payment receipt will open after verification.';
         }else{
           $('booking-result-title').textContent='Dates available · continue to PayPal';
           $('dt').textContent='Full stay total: '+inr(data.amountInr)+' · PayPal total: $'+data.amountUsd+' USD. Your stay will be confirmed automatically after PayPal verifies full payment.';
@@ -440,7 +440,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
   });
   fetch('/api/payu/config',{headers:{Accept:'application/json'},cache:'no-store'}).then(function(response){return response.ok?response.json():null}).then(function(data){
     if(!data)return;
-    var copy=data.domesticCheckoutConfigured?'PayU live credentials are installed. Checkout availability is checked with PayU when you submit; if the merchant account is not active, Awara staff will follow up.':'Domestic PayU live credentials are not installed yet; requests go to Awara staff for availability and payment follow-up.';
+    var copy=data.domesticCheckoutConfigured?'PayU checkout is configured. Pay at least 25% of the stay total; the booking confirms after PayU verifies the advance and dates remain available. If PayU cannot start checkout, no payment is taken and Awara staff will follow up.':'Domestic PayU live credentials are not installed yet; requests go to Awara staff for availability and payment follow-up.';
     document.querySelectorAll('.domestic-payment-status').forEach(function(node){node.textContent=copy});
   }).catch(function(){});
 })();

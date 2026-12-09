@@ -124,10 +124,15 @@ footer a{color:var(--gold);text-decoration:none;margin:0 6px}
 footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-serif;color:var(--muted);border-top:1px solid var(--line)}
 @media(max-width:760px){
   .hero .wrap,.contact,.book,.bf{grid-template-columns:1fr}
-  .logo{order:-1}
-  nav{align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
-  nav .links{display:flex;flex-wrap:wrap;gap:8px 14px;max-width:100%;min-width:0;white-space:normal;padding:4px 0 10px}
-  nav .links a{margin-left:0}
+  .hero .wrap{gap:18px;padding-top:18px;padding-bottom:34px}
+  .logo{order:2;width:min(210px,56vw);padding:10px}
+  nav{display:block;padding:10px 0;min-width:0}
+  nav .brand{display:block;margin-bottom:5px}
+  nav .links{display:flex;flex-wrap:nowrap;gap:12px;max-width:100%;width:100%;min-width:0;overflow-x:auto;white-space:nowrap;padding:4px 0 8px;scrollbar-width:none}
+  nav .links::-webkit-scrollbar{display:none}
+  nav .links a{margin:0;flex:0 0 auto}
+  .facts{margin-top:18px;gap:8px 14px;font-size:13px}
+  .wafab{right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:9px 12px;font-size:13px}
   section{padding:46px 0}
 }
 @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
@@ -181,13 +186,13 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     <p class="sub">Final discounted prices. Dormitory rates are per bed per night; private room rates are per room per night. Availability is checked for your dates before payment.</p>
     <div class="grid">
       <div class="card"><div class="ic">🛏️</div><h3>Hall Dormitory</h3><p><strong>₹299</strong> per bed / night</p></div>
-      <div class="card"><div class="ic">🛏️</div><h3>4-Bed Dormitory</h3><p><strong>₹350</strong> per bed / night</p></div>
+      <div class="card"><div class="ic">🛏️</div><h3>4-Bed Female Dormitory</h3><p><strong>₹350</strong> per bed / night</p></div>
       <div class="card"><div class="ic">🛏️</div><h3>8-Bed Mixed Dormitory</h3><p><strong>₹399</strong> per bed / night</p></div>
       <div class="card"><div class="ic">🧊</div><h3>1BHK Cooler Room</h3><p><strong>₹999</strong> per room / night · up to 2 guests</p></div>
       <div class="card"><div class="ic">❄️</div><h3>1BHK AC Room</h3><p><strong>₹1,500</strong> per room / night · up to 3 guests</p></div>
       <div class="card"><div class="ic">🏠</div><h3>2BHK Entire Room</h3><p><strong>₹2,999</strong> per night for up to 5 guests<br><strong>₹3,500</strong> per night for 6–8 guests</p><p class="note">Maximum 8 guests. Request a booking; staff confirms it when both 1BHK rooms are available for your entire stay.</p><p><a class="btn s" href="#book">Check dates and request</a></p></div>
     </div>
-    <p class="note">These are the final discounted tariffs. Your booking is confirmed after successful payment verification. <a href="/private-rooms-in-lucknow.html">See private rooms in Lucknow near KGMU</a>.</p>
+    <p class="note">Cooling: Hall Dormitory has a fan, the 4-Bed Female Dormitory has a cooler, and the 8-Bed Mixed Dormitory has split AC. These are the final discounted tariffs. Your booking is confirmed after successful payment verification. <a href="/private-rooms-in-lucknow.html">See private rooms in Lucknow near KGMU</a>.</p>
   </div>
 </section>
 
@@ -197,7 +202,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     <p class="sub">The basics, done properly.</p>
     <div class="fac">
       <div><span>🚿</span>24×7 hot water (geyser)</div>
-      <div><span>📶</span>High-speed free Wi-Fi</div>
+      <div><span>📶</span>Free Wi-Fi</div>
       <div><span>📹</span>CCTV surveillance</div>
       <div><span>🔐</span>Secure lockers</div>
       <div><span>🍳</span>Equipped kitchen &amp; fridge</div>
@@ -255,15 +260,15 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
           <label>Check-in<input type="date" id="ci" required></label>
           <label>Check-out<input type="date" id="co" required></label>
           <p class="note full" id="availability-status" role="status" aria-live="polite">Choose dates and accommodation to check online availability.</p>
-          <label class="full">Accommodation<select id="stayType"><option value="hall">Hall Dormitory · ₹299 per bed/night (2 beds online by default)</option><option value="fourBed">4-Bed Dormitory · ₹350 per bed/night (2 beds online by default)</option><option value="eightBed">8-Bed Mixed Dormitory · ₹399 per bed/night (4 beds online by default)</option><option value="cooler">1BHK Cooler Room · ₹999 per night, up to 2 guests</option><option value="ac">1BHK AC Room · ₹1,500 per night, up to 3 guests</option><option value="twoBhk">2BHK Entire Room · ₹2,999 up to 5 guests; ₹3,500 for 6–8 guests (staff confirmation required)</option></select></label>
+          <label class="full">Accommodation<select id="stayType"><option value="hall">Hall Dormitory · ₹299 per bed/night</option><option value="fourBed">4-Bed Female Dormitory · ₹350 per bed/night</option><option value="eightBed">8-Bed Mixed Dormitory · ₹399 per bed/night</option><option value="cooler">1BHK Cooler Room · ₹999 per night, up to 2 guests</option><option value="ac">1BHK AC Room · ₹1,500 per night, up to 3 guests</option><option value="twoBhk">2BHK Entire Room · ₹2,999 up to 5 guests; ₹3,500 for 6–8 guests (staff confirmation required)</option></select></label>
           <label id="guest-field" class="hidden">Number of guests<input type="number" id="guests" min="1" max="2" value="2" required></label>
-          <label id="dorm-field">Dorm area preference<select id="dorm"><option>Boys dorm</option><option>Girls dorm</option></select></label>
+          <label id="dorm-field">Hall area preference<select id="dorm"><option value="">Choose an area</option><option value="boys">Boys area</option><option value="girls">Girls area</option></select></label>
           <label id="beds-field"><span id="qty-title">Number of beds (max 8)</span><input type="number" id="beds" min="1" max="8" value="1" required></label>
           <label>Your name<input type="text" id="nm" autocomplete="name" placeholder="Full name"></label>
           <label class="full">Email address<input type="email" id="em" autocomplete="email" placeholder="For booking updates and receipts" required></label>
           <label>Phone / WhatsApp<input type="tel" id="ph" autocomplete="tel" placeholder="10-digit mobile number"></label>
           <label class="full">What country are you booking from?<select id="payer-country" required><option value="">Choose a country</option><option value="IN">India · domestic booking</option><option value="INT">Outside India · international booking</option></select></label>
-          <label class="full">Note (optional)<textarea id="nt" rows="2" placeholder="Arrival time, patient or student stay, special request"></textarea></label>
+          <label class="full">Note (optional)<textarea id="nt" rows="2" placeholder="Arrival time, patient/student stay, or a boys/girls area request for Hall Dormitory"></textarea></label>
           <label class="full"><span><input id="terms-consent" type="checkbox" required> I agree to the <a href="terms.html" target="_blank" rel="noopener">booking terms</a>, including that cancellation/refund requests must be discussed with Awara.</span></label>
           <div class="full"><button class="btn p" id="book-submit" type="submit" style="cursor:pointer">Check dates and continue</button><p class="err" id="err" role="alert"></p><p class="note">International bookings are confirmed after PayPal verifies full payment. Domestic bookings are confirmed after PayU verifies payment when checkout is enabled; otherwise staff follows up. 2BHK stays always need staff confirmation. We use your details only to manage this booking. See our <a href="privacy.html">Privacy policy</a>.</p><p class="note domestic-payment-status" aria-live="polite">Checking domestic payment availability…</p></div>
         </form>
@@ -293,7 +298,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     <h2>Guest reviews on Google</h2>
     <p class="sub">Recent feedback shared by Awara guests. Reviews are shown from our Google Business Profile.</p>
     <div id="google-reviews" class="grid" aria-live="polite"><p class="note">Loading recent Google reviews…</p></div>
-    <p class="note">Review content is provided by Google. <a href="https://www.google.com/search?q=Awara+Hostels+%26+Dormitory+Lucknow+reviews" target="_blank" rel="noopener">See Awara on Google</a></p>
+    <p class="note">Google review previews may be unavailable here. <a class="btn s" href="https://www.google.com/search?q=Awara+Hostels+%26+Dormitory+Lucknow+reviews" target="_blank" rel="noopener">Open Awara reviews on Google</a></p>
   </div>
 </section>
 
@@ -315,7 +320,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
       </div>
       <div class="card">
         <h3>Good to know</h3>
-        <p>Carry a valid photo ID (Aadhaar, passport, driving licence or voter ID). After successful payment, you can download or print your PDF payment receipt. We’ll also email a copy to your booking address.</p>
+        <p>Carry a valid photo ID (Aadhaar, passport, driving licence or voter ID). After payment is verified, download or print the PDF receipt from the confirmation page.</p>
         <p>Please follow the hostel rules, which apply to every guest equally.</p>
         <p class="note">PayPal is for international payments. Domestic bookings use PayU checkout when enabled; otherwise Awara staff will arrange the next step.</p>
         <p class="note">Check-in and check-out timings: please confirm when you call.</p>
@@ -384,7 +389,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     guests.max=guestLimit;
     if(!dorm&&parseInt(guests.value,10)>guestLimit)guests.value=guestLimit;
     $('qty-title').textContent='Number of beds (max '+beds.max+(availabilityKey===selectedAvailabilityKey()&&liveAvailability?' online':'')+')';
-    $('dorm-field').classList.toggle('hidden',!dorm);$('beds-field').classList.toggle('hidden',!dorm);
+    $('dorm-field').classList.toggle('hidden',type!=='hall');$('dorm').required=type==='hall';$('beds-field').classList.toggle('hidden',!dorm);
     $('guest-field').classList.toggle('hidden',dorm);
     $('quantity-title').textContent=dorm?'Beds':'Guests';$('sb').textContent=dorm?b:g;
     $('sr').textContent=inr(rate)+' per '+unit+' / night';$('sn').textContent=n||'–';
@@ -401,7 +406,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     var err=$('err'),button=$('book-submit');err.textContent='';$('ok').classList.add('hidden');
     var n=nights(),b=parseInt(beds.value,10)||0,nm=$('nm').value.trim(),em=$('em').value.trim(),ph=$('ph').value.replace(/\D/g,'');
     if(!ci.value||!co.value||n<1){err.textContent='Please choose a check-out date after the check-in date.';return}
-    if(parse(ci.value)<parse(today)){err.textContent='Check-in cannot be in the past.';return}
+    if(parse(ci.value)<parse(today)){err.textContent='Check-in cannot be in the past.';return} if(stayType.value==='hall'&&!$('dorm').value){err.textContent='Choose the boys or girls area for the Hall Dormitory.';return}
     if(availabilityKey===selectedAvailabilityKey()&&liveAvailability){var remaining=liveAvailability.reduce(function(min,row){return Math.min(min,Number(row.remaining)||0)},Infinity);if(remaining<1){err.textContent='No online availability for every night of this stay. Try different dates or contact Awara on WhatsApp.';return}if(isDorm()&&b>remaining){err.textContent='Only '+remaining+' online bed'+(remaining===1?' is':'s are')+' available for every selected night. Reduce the number of beds or choose other dates.';return}if(!isDorm()&&remaining<1){err.textContent='This room is not available for every selected night. Please choose other dates.';return}}
     if(isDorm()&&(b<1||b>bedLimits[stayType.value])){err.textContent='Please enter 1 to '+bedLimits[stayType.value]+' beds for this dorm.';return}
     if(!isDorm()&&(parseInt(guests.value,10)<1||parseInt(guests.value,10)>guestLimits[stayType.value])){err.textContent='Guest count is above the maximum for this accommodation.';return}
@@ -411,7 +416,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     if(!$('payer-country').value){err.textContent='Choose the country you will pay from.';return}
     if(!$('terms-consent').checked){err.textContent='Please agree to the booking terms before continuing.';return}
     var guestCount=isDorm()?b:parseInt(guests.value,10)||1;
-    var payload={stayType:stayType.value,checkIn:ci.value,checkOut:co.value,quantity:isDorm()?b:1,guests:guestCount,name:nm,email:em,phone:$('ph').value.trim(),note:$('nt').value.trim(),payerCountry:$('payer-country').value};
+    var payload={stayType:stayType.value,checkIn:ci.value,checkOut:co.value,quantity:isDorm()?b:1,guests:guestCount,name:nm,email:em,phone:$('ph').value.trim(),note:$('nt').value.trim(),dormPreference:stayType.value==='hall'?$('dorm').value:'',payerCountry:$('payer-country').value};
     button.disabled=true;button.textContent='Checking dates…';
     fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'})
       .then(function(response){return response.json().then(function(data){if(!response.ok)throw new Error(data.error||'Could not create this booking.');return data})})
@@ -454,7 +459,7 @@ close.addEventListener('click',hide);
 lb.addEventListener('click',function(e){if(e.target===lb)hide()});
 document.addEventListener('keydown',function(e){if(!lb.classList.contains('hidden')&&e.key==='Escape')hide()});})();
 </script>
-<script>(()=>{const modelContext=document.modelContext||navigator.modelContext;if(!modelContext||typeof modelContext.registerTool!=="function")return;modelContext.registerTool({name:"get_awara_hostel_information",description:"Read public information about Awara Hostels & Dormitory in Chowk, Lucknow.",inputSchema:{type:"object",properties:{topic:{type:"string",enum:["overview","facilities","location","contact","booking","tariffs"]}},required:["topic"]},execute:async({topic})=>{const answers={overview:"Awara Hostels & Dormitory is in Chowk, Lucknow, about 300 metres from the KGMU gate. It serves medical students, patient attendants and travellers.",facilities:"Listed facilities include free Wi-Fi, 24x7 hot water, CCTV, secure lockers, kitchen and fridge, washing machine, maintained bathrooms, power backup and RO drinking water.",location:"2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003, Uttar Pradesh, India. The site states it is about 300 metres from KGMU gate.",contact:"Phone: +91 522 4738695. WhatsApp: +91 89330 13188. Email: info@awarahostels.com.",tariffs:"Final discounted tariffs: Hall Dormitory ₹299 per bed/night (2 beds online by default); 4-Bed Dormitory ₹350 per bed/night (2 beds online by default); 8-Bed Mixed Dormitory ₹399 per bed/night (4 beds online by default); 1BHK Cooler Room ₹999 per room/night for up to 2 guests; 1BHK AC Room ₹1,500 per room/night for up to 3 guests; 2BHK Entire Room ₹2,999 per night for up to 5 guests or ₹3,500 per night for 6–8 guests, maximum 8, subject to staff confirmation that both 1BHK rooms are vacant for the full stay.",booking:"International bookings for dorm beds and 1BHK rooms check live inventory, create a short hold and use PayPal Checkout in USD for the full stay. Payment verification confirms the booking. When live PayU merchant credentials are configured, domestic bookings use secure PayU checkout and confirm after payment verification. If PayU is not active, domestic requests wait for staff to check availability and arrange payment. All 2BHK stays need staff confirmation that both 1BHK rooms are vacant for every selected night. Half of dorm bed capacity is online by default to leave space for offline guests; staff can adjust availability per date. Contact Awara for cancellation and refund requests. Domestic PayU checkout is available when the live merchant account is configured."};if(!Object.prototype.hasOwnProperty.call(answers,topic))throw new Error("Choose a supported information topic.");return{content:[{type:"text",text:answers[topic]}]};},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}});})();</script>
+<script>(()=>{const modelContext=document.modelContext||navigator.modelContext;if(!modelContext||typeof modelContext.registerTool!=="function")return;modelContext.registerTool({name:"get_awara_hostel_information",description:"Read public information about Awara Hostels & Dormitory in Chowk, Lucknow.",inputSchema:{type:"object",properties:{topic:{type:"string",enum:["overview","facilities","location","contact","booking","tariffs"]}},required:["topic"]},execute:async({topic})=>{const answers={overview:"Awara Hostels & Dormitory is in Chowk, Lucknow, about 300 metres from the KGMU gate. It serves medical students, patient attendants and travellers.",facilities:"Listed facilities include free Wi-Fi, 24x7 hot water, CCTV, secure lockers, kitchen and fridge, washing machine, maintained bathrooms, power backup and RO drinking water.",location:"2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003, Uttar Pradesh, India. The site states it is about 300 metres from KGMU gate.",contact:"Phone: +91 522 4738695. WhatsApp: +91 89330 13188. Email: info@awarahostels.com.",tariffs:"Final discounted tariffs: Hall Dormitory ₹299 per bed/night; 4-Bed Female Dormitory ₹350 per bed/night; 8-Bed Mixed Dormitory ₹399 per bed/night; 1BHK Cooler Room ₹999 per room/night for up to 2 guests; 1BHK AC Room ₹1,500 per room/night for up to 3 guests; 2BHK Entire Room ₹2,999 per night for up to 5 guests or ₹3,500 per night for 6–8 guests, maximum 8, subject to staff confirmation that both 1BHK rooms are vacant for the full stay.",booking:"International bookings for dorm beds and 1BHK rooms check live inventory, create a short hold and use PayPal Checkout in USD for the full stay. Payment verification confirms the booking. When live PayU merchant credentials are configured, domestic bookings use secure PayU checkout and confirm after payment verification. If PayU is not active, domestic requests wait for staff to check availability and arrange payment. All 2BHK stays need staff confirmation that both 1BHK rooms are vacant for every selected night. Half of dorm bed capacity is online by default to leave space for offline guests; staff can adjust availability per date. Contact Awara for cancellation and refund requests. Domestic PayU checkout is available when the live merchant account is configured."};if(!Object.prototype.hasOwnProperty.call(answers,topic))throw new Error("Choose a supported information topic.");return{content:[{type:"text",text:answers[topic]}]};},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}});})();</script>
 <script>
 (async function(){
   var root=document.getElementById('google-reviews');
@@ -477,7 +482,7 @@ document.addEventListener('keydown',function(e){if(!lb.classList.contains('hidde
       if(review.reply){var reply=document.createElement('p');reply.className='owner-reply';reply.textContent='Awara Hostels replied: '+review.reply;card.appendChild(reply)}
       root.appendChild(card);
     });
-  }catch(e){showMessage('Google reviews are temporarily unavailable. Please use the Google link below to read them.')}
+  }catch(e){showMessage('Review previews are unavailable on this page right now. Open Google to read the latest reviews.')}
   finally{clearTimeout(timeout)}
 })();
 </script>

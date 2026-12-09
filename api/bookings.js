@@ -6,7 +6,7 @@ const { createCheckout: createPayUCheckout, isConfigured: isPayUConfigured } = r
 
 const ROOMS = Object.freeze({
   hall: { name: "Hall Dormitory", rate: 299, kind: "beds", max: 4, maxGuests: 4 },
-  fourBed: { name: "4-Bed Dormitory", rate: 350, kind: "beds", max: 4, maxGuests: 4 },
+  fourBed: { name: "4-Bed Female Dormitory", rate: 350, kind: "beds", max: 4, maxGuests: 4 },
   eightBed: { name: "8-Bed Mixed Dormitory", rate: 399, kind: "beds", max: 8, maxGuests: 8 },
   cooler: { name: "1BHK Cooler Room", rate: 999, kind: "rooms", max: 1, maxGuests: 2 },
   ac: { name: "1BHK AC Room", rate: 1500, kind: "rooms", max: 1, maxGuests: 3 },
@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
   const guestName = clean(body.name, 100);
   const guestEmail = clean(body.email, 254).toLowerCase();
   const phone = clean(body.phone, 30);
-  const note = clean(body.note, 500);
+  const rawNote = clean(body.note, 500); const dormPreference = body.stayType === "hall" ? clean(body.dormPreference, 10).toLowerCase() : ""; const preferenceLabel = dormPreference === "boys" ? "Boys" : dormPreference === "girls" ? "Girls" : ""; const note = preferenceLabel ? (`Hall area preference: ${preferenceLabel}` + (rawNote ? `; ${rawNote}` : "")).slice(0, 500) : rawNote;
   const country = clean(body.payerCountry, 3).toUpperCase();
   const quantity = room.kind === "beds" ? Number(body.quantity) : 1;
   const guests = Number(body.guests);

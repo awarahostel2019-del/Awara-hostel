@@ -19,7 +19,7 @@ Awara Hostels & Dormitory offers dormitory accommodation in Chowk, Old Lucknow, 
 | 8-Bed Mixed Dormitory | ₹399 per bed / night |
 | 1BHK Cooler Room | ₹999 per room / night |
 | 1BHK AC Room | ₹1,500 per room / night |
-| 2BHK Entire Room | ₹2,999 per night for up to 5 guests; ₹3,500 for 6–8 guests (maximum 8); requires staff confirmation that both 1BHK rooms are vacant for all requested dates |
+| 2BHK (both 1BHK rooms) | ₹2,999 per night for up to 5 guests; ₹3,500 for 6–8 guests (maximum 8); requires staff confirmation that both 1BHK rooms are vacant for all requested dates |
 
 Online booking checks current website inventory. Half of dorm bed capacity is offered online by default to leave room for offline guests; staff can adjust daily availability. International regular bookings are held while the guest pays the full listed stay amount through PayPal. Domestic requests wait for staff to confirm availability and manual payment. 2BHK requests require staff confirmation that both 1BHK rooms are vacant for all requested dates. Ask Awara about any applicable taxes.
 

@@ -114,6 +114,7 @@ h2{font-size:clamp(26px,4vw,38px);margin:0 0 8px;color:var(--navy)}
 .review-card .stars{color:var(--gold);font:700 18px "Trebuchet MS",Arial,sans-serif;letter-spacing:1px}
 .review-card .review-meta{font:600 13px "Trebuchet MS",Arial,sans-serif;color:var(--muted);margin:5px 0 10px}
 .review-card .owner-reply{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.rating-big{font:800 40px "Trebuchet MS",Arial,sans-serif;color:var(--navy);line-height:1}.rating-src{font:700 15px "Trebuchet MS",Arial,sans-serif;color:var(--navy);margin:0 0 4px}
 .wafab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;padding:12px 18px;border-radius:999px;background:#25d366;color:#06240f;font:700 15px "Trebuchet MS",Arial,sans-serif;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.28)}
 .close-lb{position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:16px;border:0;border-radius:999px;padding:10px 16px;background:#fff;color:#111;font:700 16px "Trebuchet MS",Arial,sans-serif;cursor:pointer}
 .gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:780px}
@@ -222,22 +223,12 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     <h2>Take a look inside</h2>
     <p class="sub">Warm lighting, fresh linen and a calm space to rest. Tap a photo to enlarge it.</p>
     <div class="gal">
-      <figure><img src="dorm-ac.jpg" alt="Awara 8-bed mixed dormitory with bunk beds, navy and gold bedding, curtains and split air conditioning" loading="lazy"><figcaption>8-Bed Mixed Dormitory with split AC</figcaption></figure>
-      <figure><img src="dorm-linen.jpg" alt="Bright Awara dorm with bunk beds, clean white linen and wooden flooring" loading="lazy"><figcaption>Clean linen, curtains and plenty of space</figcaption></figure>
+      <figure><img src="dorm-ac.jpg" width="900" height="1125" alt="Awara 8-bed mixed dormitory with bunk beds, navy and gold bedding, curtains and split air conditioning" loading="lazy"><figcaption>8-Bed Mixed Dormitory with split AC</figcaption></figure>
+      <figure><img src="dorm-linen.jpg" width="900" height="1125" alt="Bright Awara dorm with bunk beds, clean white linen and wooden flooring" loading="lazy"><figcaption>Clean linen, curtains and plenty of space</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section id="stay-illustrations" class="alt">
-  <div class="wrap">
-    <h2>Ideas for your Awara stay</h2>
-    <p class="sub">These AI-generated illustrations are concepts for inspiration, not photographs of the property. See the room photos above for actual hostel spaces and facilities.</p>
-    <div class="gal">
-      <figure><img src="awara-bunk-concept.jpg" alt="AI-generated illustrative concept of a guest relaxing on a hostel bunk before exploring Lucknow" loading="lazy"><figcaption>Illustrative AI concept · Your bunk, your base</figcaption></figure>
-      <figure><img src="awara-laundry-concept.jpg" alt="AI-generated illustrative concept showing a guest using a washing machine" loading="lazy"><figcaption>Illustrative AI concept · Washing machine available for guests</figcaption></figure>
-    </div>
-  </div>
-</section>
 
 <section id="location">
   <div class="wrap">
@@ -298,10 +289,14 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
 
 <section id="reviews" class="alt">
   <div class="wrap">
-    <h2>Guest reviews on Google</h2>
-    <p class="sub">Recent feedback shared by Awara guests. Reviews are shown from our Google Business Profile.</p>
-    <div id="google-reviews" class="grid" aria-live="polite"><p class="note">Loading recent Google reviews…</p></div>
-    <p class="note">Google review previews may be unavailable here. <a class="btn s" href="https://www.google.com/search?q=Awara+Hostels+%26+Dormitory+Lucknow+reviews" target="_blank" rel="noopener">Open Awara reviews on Google</a></p>
+    <h2>Guest ratings</h2>
+    <p class="sub">How guests rate Awara Hostels &amp; Dormitory on travel platforms. Ratings checked in December 2026; they change as new reviews come in.</p>
+    <div class="grid">
+      <article class="card review-card"><p class="rating-src">Justdial</p><p class="rating-big">4.6<span aria-hidden="true"> ★</span></p><p class="stars" aria-label="4.6 out of 5 stars">★★★★★</p><p class="review-meta">Based on 38 ratings</p><p>Guests on Justdial rate the hostel 4.6 out of 5.</p></article>
+      <article class="card review-card"><p class="rating-src">MakeMyTrip</p><p class="rating-big">4.0<span aria-hidden="true"> ★</span></p><p class="stars" aria-label="4 out of 5 stars">★★★★☆</p><p class="review-meta">Based on 11 ratings and 4 reviews</p><p>MakeMyTrip guests score Wi-Fi 4.7, cleanliness 4.3 and check-in experience 4.3 out of 5.</p></article>
+      <article class="card review-card"><p class="rating-src">Google</p><p class="review-meta">Read the latest guest reviews on our Google Business Profile.</p><p><a class="btn s" href="https://www.google.com/search?q=Awara+Hostels+%26+Dormitory+Lucknow+reviews" target="_blank" rel="noopener">Open Awara reviews on Google</a></p><p>Stayed with us? Your Google review helps other travellers and patient families find a safe stay near KGMU.</p></article>
+    </div>
+    <div id="google-reviews" class="grid" aria-live="polite" hidden></div>
   </div>
 </section>
 
@@ -480,9 +475,9 @@ document.addEventListener('keydown',function(e){if(!lb.classList.contains('hidde
     var response=await fetch('/api/google/reviews',{headers:{Accept:'application/json'},signal:controller.signal});
     if(!response.ok)throw new Error('Unavailable');
     var data=await response.json();
-    if(!data.reviews||!data.reviews.length){showMessage('No recent Google reviews are available to display.');return}
+    if(!data.reviews||!data.reviews.length){return}
     root.textContent='';
-    data.reviews.forEach(function(review){
+    root.hidden=false;data.reviews.forEach(function(review){
       var card=document.createElement('article');card.className='card review-card';
       var author=document.createElement('h3');author.textContent=review.name||'Google guest';card.appendChild(author);
       var score=document.createElement('p');score.className='stars';score.setAttribute('aria-label',(review.rating||'').replace('FIVE','5').replace('FOUR','4').replace('THREE','3').replace('TWO','2').replace('ONE','1')+' out of 5 stars');score.textContent=stars(review.rating);card.appendChild(score);
@@ -491,7 +486,7 @@ document.addEventListener('keydown',function(e){if(!lb.classList.contains('hidde
       if(review.reply){var reply=document.createElement('p');reply.className='owner-reply';reply.textContent='Awara Hostels replied: '+review.reply;card.appendChild(reply)}
       root.appendChild(card);
     });
-  }catch(e){showMessage('Review previews are unavailable on this page right now. Open Google to read the latest reviews.')}
+  }catch(e){/* Static ratings above remain visible. */}
   finally{clearTimeout(timeout)}
 })();
 </script>

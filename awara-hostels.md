@@ -21,7 +21,7 @@ Awara Hostels & Dormitory offers dormitory accommodation in Chowk, Old Lucknow, 
 | 1BHK AC Room | ₹1,500 per room / night |
 | 2BHK (both 1BHK rooms) | ₹2,999 per night for up to 5 guests; ₹3,500 for 6–8 guests (maximum 8); requires staff confirmation that both 1BHK rooms are vacant for all requested dates |
 
-Online booking checks current website inventory. Half of dorm bed capacity is offered online by default to leave room for offline guests; staff can adjust daily availability. International regular bookings are held while the guest pays the full listed stay amount through PayPal. Domestic requests wait for staff to confirm availability and manual payment. 2BHK requests require staff confirmation that both 1BHK rooms are vacant for all requested dates. Ask Awara about any applicable taxes.
+Listed prices are the amount payable; no extra taxes are added at checkout. Domestic direct bookings pay at least 25% advance via PayU to confirm, with the balance payable at check-in by cash, UPI or card. International guests pay in full via PayPal. If online payment fails, message Awara on WhatsApp. 2BHK requests require staff confirmation that both 1BHK rooms are vacant for all requested dates.
 
 ## Address
 
@@ -35,7 +35,11 @@ Online booking checks current website inventory. Half of dorm bed capacity is of
 
 ## Booking
 
-International regular website bookings use a short inventory hold and full payment through PayPal Checkout in USD. Domestic requests wait for staff; an Indian online payment provider is not connected yet. 2BHK requests need staff confirmation that both 1BHK rooms are vacant for every night. Staff manually enter offline and OTA bookings into the website calendar, which does not sync OTA calendars automatically. Contact Awara for cancellation or refund requests. [PayPal.Me](https://paypal.me/awara888) is a manual international-payment fallback and does not itself confirm a website booking.
+Check-in is 1:00 PM – 11:00 PM (message on WhatsApp if arriving late); check-out is by 11:00 AM. Cancellation is free with 100% refund of advance until 24 hours before check-in time; after that, and for no-shows, the first night is charged.
+
+Every guest needs valid photo ID — Aadhaar, driving licence, voter ID or passport. PAN card is not valid ID, foreign guests need a passport with a valid Indian visa, and local (Lucknow) ID is not accepted. Dormitory beds are for guests aged 18+; children may stay with parents in private/family rooms. Unmarried couples are welcome with valid ID. Large male-only groups are not accepted; message Awara before booking as a group.
+
+[PayPal.Me](https://paypal.me/awara888) is a manual international-payment fallback and does not itself confirm a website booking.
 
 ## Staff booking desk
 

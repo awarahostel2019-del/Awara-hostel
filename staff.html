@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <style>
     :root{--navy:#111a36;--gold:#d1ae50;--paper:#fbf8f1;--ink:#1d2741;--muted:#667085;--line:#e4e7ec;--green:#18794e;--red:#b42318}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}header{background:var(--navy);color:white;padding:16px max(18px,calc((100vw - 1100px)/2));display:flex;justify-content:space-between;align-items:center;gap:14px}header a{color:white;font-weight:700;text-decoration:none}main{width:min(100% - 28px,1100px);margin:24px auto 70px}h1,h2{color:var(--navy);font-family:Georgia,serif}h1{font-size:clamp(28px,5vw,42px);margin:0 0 6px}h2{font-size:24px;margin:0 0 12px}.lead,.muted{color:var(--muted)}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,24px);margin:18px 0;box-shadow:0 6px 22px #111a3609}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}label{display:grid;gap:5px;font-weight:650}input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cbd0da;border-radius:9px;font:inherit;color:var(--ink);background:white}button{border:0;border-radius:9px;padding:10px 15px;background:var(--navy);color:white;font:inherit;font-weight:700;cursor:pointer}button.secondary{background:#f0edf5;color:var(--navy);border:1px solid #ddd7e6}button.danger{background:#fff0ef;color:var(--red);border:1px solid #ffd0cc}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row.end{justify-content:flex-end}.wide{grid-column:1/-1}.status{min-height:24px;margin:8px 0;color:var(--green)}.status.error{color:var(--red)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:740px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted);font-weight:700}.pill{display:inline-block;border-radius:100px;padding:3px 9px;background:#eef1f7;font-size:12px;font-weight:700}.pill.confirmed{background:#e7f6ed;color:var(--green)}.pill.awaiting_staff,.pill.pending_payment{background:#fff4d6;color:#8a5600}.pill.cancelled,.pill.expired{background:#fff0ef;color:var(--red)}.hidden{display:none!important}.signin{max-width:480px;margin:40px auto}.help{font-size:13px;color:var(--muted)}.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.kpi div{background:#f5f3ed;border-radius:12px;padding:12px}.kpi strong{display:block;font-size:20px;color:var(--navy)}@media(max-width:650px){.grid,.grid.three{grid-template-columns:1fr}.kpi{grid-template-columns:1fr 1fr}header{padding:14px 18px}}
-  </style>
+  .id-photo-modal{position:fixed;inset:0;background:rgba(17,26,54,.8);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.id-photo-modal[hidden]{display:none}.id-photo-box{background:white;border-radius:16px;padding:18px;max-width:min(92vw,720px);max-height:92vh;overflow:auto}.id-photo-box img{max-width:100%;height:auto;display:block;border-radius:10px}</style>
 </head>
 <body>
   <header><a href="/">Awara Hostels · Staff</a><span id="signed-label" class="hidden">Staff booking desk</span></header>
@@ -69,6 +69,7 @@
           <label>Amount received now (₹)<input id="manual-paid" type="number" min="0" step="1" value="0" required></label>
           <label>Received by<select id="manual-payment-mode"><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="ota">OTA collected</option><option value="other">Other</option></select></label>
           <p class="help wide">Leave “Amount received” at ₹0 if not paid. Receipts record money staff says has been received; verify cash, card or UPI first.</p>
+          <label>Guest ID photo (optional)<input id="manual-id-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
           <div class="row end wide"><button type="submit">Record this confirmed booking</button></div>
         </form>
         <p id="manual-status" class="status" role="status"></p>
@@ -76,12 +77,13 @@
 
       <section class="card">
         <h2>Bookings</h2>
-        <p class="help">ID number/photo is not collected here. Keep the guest original ID according to your normal check-in process; mark only its type and that staff verified it.</p>
-        <p class="help">ID number/photo is not collected here. Keep the guest’s original ID according to your normal check-in process; mark only its type and that staff verified it.</p>
+        <p class="help">Use the ID photo button on each booking to add or view the guest ID photo. Photos are stored privately and only open with the staff key.</p>
+        
         <div class="table-wrap"><table><thead><tr><th>Reference / dates</th><th>Stay</th><th>Guest</th><th>Source</th><th>Payment mode</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="booking-rows"></tbody></table></div>
       </section>
     </div>
   </main>
+  <div id="id-photo-modal" class="id-photo-modal" hidden><div class="id-photo-box"><h2>Guest ID photo</h2><p id="id-photo-meta" class="help"></p><img id="id-photo-img" alt="Guest ID photo"><div class="row" style="margin-top:12px"><button id="id-photo-reupload" type="button">Upload a new photo</button><button id="id-photo-close" type="button" class="secondary">Close</button></div></div></div>
   <script src="/staff.js" defer></script>
 </body>
 </html>

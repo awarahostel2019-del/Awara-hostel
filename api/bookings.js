@@ -3,6 +3,7 @@ const { ensureSchema, getPool, isoDays, availabilityForDays } = require("../lib/
 const { signQuote } = require("../lib/paypal");
 const { getUsdInrRate, toUsd } = require("../lib/fx");
 const { createCheckout: createPayUCheckout, isConfigured: isPayUConfigured } = require("../lib/payu");
+const { sendBookingRequestAlert } = require("../lib/booking-receipt");
 
 const ROOMS = Object.freeze({
   hall: { name: "Hall Dormitory", rate: 299, kind: "beds", max: 4, maxGuests: 4 },
@@ -124,6 +125,11 @@ module.exports = async function handler(req, res) {
     if (db) await db.end().catch(() => {});
   }
 
+  try {
+    await sendBookingRequestAlert({ booking: { reference, status, guestName, guestEmail, phone, stayType: body.stayType, checkIn, checkOut, quantity, guestCount: guests, amountInr, note } });
+  } catch (alertError) {
+    console.error("[booking-request-alert] send failed", alertError && alertError.code ? alertError.code : "email provider error");
+  }
   if (domesticPayuReady) {
     let payuDatabase;
     try {

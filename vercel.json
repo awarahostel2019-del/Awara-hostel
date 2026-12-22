@@ -1,7 +1,7 @@
 {
   "crons": [
     {
-      "path": "/api/google/auto-reply",
+      "path": "/api/cron-birthdays?task=auto-reply",
       "schedule": "0 3 * * *"
     },
     {

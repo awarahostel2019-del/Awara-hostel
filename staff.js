@@ -1,11 +1,11 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const KEY_NAME = "awara_staff_key";
-  const labels = { hall: "Hall Dormitory", fourBed: "4-Bed Female Dormitory", eightBed: "8-Bed Mixed Dormitory", cooler: "1BHK Cooler Room", ac: "1BHK AC Room", twoBhk: "2BHK Entire Room" };
+  const labels = { hall: "Hall Dormitory", fourBed: "Family Dormitory (Full)", eightBed: "8-Bed Mixed Dormitory", cooler: "1BHK Cooler Room", ac: "1BHK AC Room", twoBhk: "2BHK Entire Room" };
   const paymentLabels = { cash: "Cash", card: "Card", upi: "UPI", ota: "Collected through OTA", pending: "Not collected yet", paypal: "PayPal", payu: "PayU", manual: "Manual payment" };
-  const caps = { hall: 4, fourBed: 4, eightBed: 8, cooler: 1, ac: 1, twoBhk: 1 };
-  const defaultCaps = { hall: 2, fourBed: 2, eightBed: 4, cooler: 1, ac: 1, twoBhk: 1 };
-  const rates = { hall: 299, fourBed: 350, eightBed: 399, cooler: 999, ac: 1500, twoBhk: 2999 };
+  const caps = { hall: 4, fourBed: 1, eightBed: 8, cooler: 1, ac: 1, twoBhk: 1 };
+  const defaultCaps = { hall: 2, fourBed: 1, eightBed: 4, cooler: 1, ac: 1, twoBhk: 1 };
+  const rates = { hall: 250, fourBed: 1499, eightBed: 400, cooler: 999, ac: 1500, twoBhk: 2999 };
   let staffKey = sessionStorage.getItem(KEY_NAME) || "";
   let bookings = [];
   let loading = false;
@@ -53,7 +53,7 @@
     for (const item of rows) {
       const row = document.createElement("tr");
       td(row, item.date); td(row, labels[item.stayType] || item.stayType);
-      td(row, `${item.capacity} ${["hall","fourBed","eightBed"].includes(item.stayType) ? "beds" : "room"}`);
+      td(row, `${item.capacity} ${["hall","eightBed"].includes(item.stayType) ? "beds" : "room"}`);
       td(row, item.blocked); td(row, item.booked); td(row, item.remaining);
       body.appendChild(row);
     }
@@ -213,7 +213,7 @@
     const nights = Math.max(1, Math.round((Date.parse(`${$("manual-out").value}T00:00:00Z`) - Date.parse(`${$("manual-in").value}T00:00:00Z`))/86400000));
     const type = $("manual-type").value;
     const nightly = type === "twoBhk" && Number($("manual-guests").value) > 5 ? 3500 : rates[type];
-    const quantity = ["hall","fourBed","eightBed"].includes(type) ? Number($("manual-quantity").value || 1) : 1;
+    const quantity = ["hall","eightBed"].includes(type) ? Number($("manual-quantity").value || 1) : 1;
     $("manual-total").value = String(nightly * nights * quantity);
   }
   ["manual-in","manual-out","manual-quantity","manual-guests"].forEach((id) => $(id).addEventListener("change", updateEstimate));

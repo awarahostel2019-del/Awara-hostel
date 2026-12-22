@@ -7,7 +7,7 @@ const { sendBookingRequestAlert } = require("../lib/booking-receipt");
 
 const ROOMS = Object.freeze({
   hall: { name: "Hall Dormitory", rate: 250, kind: "beds", max: 4, maxGuests: 4 },
-  fourBed: { name: "4-Bed Family Dormitory", rate: 400, kind: "beds", max: 4, maxGuests: 4 },
+  fourBed: { name: "Family Dormitory (Full)", rate: 1499, kind: "rooms", max: 1, maxGuests: 4 },
   eightBed: { name: "8-Bed Mixed Dormitory", rate: 400, kind: "beds", max: 8, maxGuests: 8 },
   cooler: { name: "1BHK Cooler Room", rate: 999, kind: "rooms", max: 1, maxGuests: 2 },
   ac: { name: "1BHK AC Room", rate: 1500, kind: "rooms", max: 1, maxGuests: 3 },

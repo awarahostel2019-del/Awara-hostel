@@ -3,7 +3,8 @@ const { sendGuestEmail } = require("../lib/booking-receipt");
 const { unsubscribeToken, siteOrigin } = require("../lib/guest-profiles");
 // Owner can edit this birthday offer text in one place.
 const BIRTHDAY_OFFER_TEXT = "As a small birthday gift from us, enjoy 10% off your next stay at Awara Hostels. Just show this email at check-in.";
-module.exports = async function handler(req, res) {
+const googleAutoReply = require("../lib/google-auto-reply");
+module.exports = async function handler(req, res) { if (req.query && req.query.task === "auto-reply") return googleAutoReply(req, res);
   const secret = process.env.CRON_SECRET; if (secret && req.headers.authorization !== "Bearer " + secret) return res.status(401).json({ error: "Unauthorized" });
   const db = await getPool(); await ensureSchema(db);
   const result = await db.query("SELECT * FROM awara_guests WHERE date_of_birth IS NOT NULL AND email IS NOT NULL AND email <> '' AND promo_opt_in = true AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM (now() AT TIME ZONE 'Asia/Kolkata')) AND LEAST(EXTRACT(DAY FROM date_of_birth)::int, 28) = LEAST(EXTRACT(DAY FROM (now() AT TIME ZONE 'Asia/Kolkata'))::int, 28) AND (birthday_wished_year IS NULL OR birthday_wished_year < EXTRACT(YEAR FROM (now() AT TIME ZONE 'Asia/Kolkata'))::int)");

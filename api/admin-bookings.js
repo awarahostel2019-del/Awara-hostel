@@ -46,6 +46,16 @@ module.exports = async function handler(req, res) {
     await ensureSchema(database);
     const db = database;
     if (req.method === "GET") {
+      if (req.query.action === "id-photo") {
+        const reference = String(req.query.reference || "").trim();
+        if (!reference) return res.status(400).json({ error: "Booking reference is required." });
+        const photo = await db.query(
+          "SELECT file_name AS \"fileName\", mime_type AS \"mimeType\", image_data AS \"imageBase64\", uploaded_at AS \"uploadedAt\" FROM awara_booking_ids WHERE booking_reference=$1 ORDER BY uploaded_at DESC LIMIT 1",
+          [reference],
+        );
+        if (!photo.rows.length) return res.status(404).json({ error: "No ID photo saved for this booking." });
+        return res.status(200).json(photo.rows[0]);
+      }
       await db.query("UPDATE awara_bookings SET status='expired', updated_at=now() WHERE status IN ('awaiting_staff','pending_payment') AND expires_at<=now()");
       const { from, to, days } = dates(req);
       if (!days.length) return res.status(400).json({ error: "Choose a date range of 1 to 90 nights." });
@@ -57,7 +67,8 @@ module.exports = async function handler(req, res) {
                   source, status, payer_country AS "payerCountry", amount_inr AS "amountInr", amount_usd AS "amountUsd", payment_provider AS "paymentProvider", payment_method AS "paymentMethod",
                   payment_capture_id AS "captureId", expires_at AS "expiresAt", created_at AS "createdAt",
                   stay_status AS "stayStatus", id_type AS "idType", (id_verified_at IS NOT NULL) AS "idVerified",
-                  checked_in_at AS "checkedInAt", checked_out_at AS "checkedOutAt"
+                  checked_in_at AS "checkedInAt", checked_out_at AS "checkedOutAt",
+                   EXISTS (SELECT 1 FROM awara_booking_ids WHERE booking_reference = awara_bookings.reference) AS "hasIdPhoto"
              FROM awara_bookings WHERE check_in < $2::date AND check_out > $1::date
              ORDER BY check_in, created_at DESC LIMIT 500`, [from, to],
         );
@@ -89,7 +100,24 @@ module.exports = async function handler(req, res) {
     }
     if (req.method !== "POST" && req.method !== "PATCH") return res.status(405).json({ error: "Method not allowed." });
     const body = req.body || {};
-    if (body.action === "record-payment") {
+    if (body.action === "upload-id") {
+        const reference = String(body.reference || "").trim();
+        const fileName = String(body.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg";
+        const mimeType = String(body.mimeType || "").trim().toLowerCase();
+        const imageBase64 = String(body.imageBase64 || "").trim();
+        if (!reference) return res.status(400).json({ error: "Booking reference is required." });
+        if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return res.status(400).json({ error: "ID photo must be a JPEG, PNG or WebP image." });
+        if (!imageBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) return res.status(400).json({ error: "ID photo data is missing or invalid." });
+        if (imageBase64.length > 3000000) return res.status(413).json({ error: "ID photo is too large. Please use a smaller photo (under about 2.2 MB)." });
+        const booking = await db.query("SELECT reference FROM awara_bookings WHERE reference=$1", [reference]);
+        if (!booking.rows.length) return res.status(404).json({ error: "Booking not found for this reference." });
+        const saved = await db.query(
+          "INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4) RETURNING uploaded_at AS \"uploadedAt\"",
+          [reference, fileName, mimeType, imageBase64],
+        );
+        return res.status(201).json({ ok: true, reference, uploadedAt: saved.rows[0].uploadedAt });
+      }
+      if (body.action === "record-payment") {
       const reference = String(body.reference || "").trim();
       const amount = Number(body.amount);
       const method = String(body.method || "");

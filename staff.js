@@ -77,7 +77,7 @@
       const idType = prompt("Select photo ID type by entering number:\n1 Aadhaar card\n2 Driving licence\n3 Voter ID card\n4 Passport\n5 Other government photo ID", "1");
       const types = { "1":"Aadhaar card", "2":"Driving licence", "3":"Voter ID card", "4":"Passport", "5":"Other government photo ID" };
       if (!types[idType]) return;
-      if (!confirm(`Confirm staff physically checked the guest’s ${types[idType]}? Only type and verification status are saved; no ID number/photo.`)) return;
+      if (!confirm(`Confirm staff physically checked the guest’s ${types[idType]}? Only the ID type and verification status are saved here; use the ID photo button to save the photo privately.`)) return;
       payload.idType = types[idType]; payload.idVerified = true;
     }
     try { await api("/api/admin-bookings", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) }); await load(); }
@@ -136,6 +136,7 @@
         if ((booking.payments || []).length) for (const payment of booking.payments) actionButton(cell, `Print ${payment.kind} receipt`, () => printReceipt(booking,payment));
         if (booking.stayStatus === "checked_out") actionButton(cell, "Print final invoice", () => printReceipt(booking,null,true));
       }
+      actionButton(cell, booking.hasIdPhoto ? "ID ✓" : "ID photo", () => handleIdPhoto(booking));
       row.appendChild(cell); body.appendChild(row);
     }
   }
@@ -171,6 +172,65 @@
       status("main-status", `Removed ${reference} from the website calendar.`); await load();
     } catch (error) { status("main-status", error.message, true); }
   }
+  let idPhotoReference = "";
+  function pickIdPhoto(reference) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp";
+    input.setAttribute("capture", "environment");
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        status("main-status", "Saving ID photo...");
+        await uploadIdPhoto(reference, file);
+        $("id-photo-modal").hidden = true;
+        status("main-status", `ID photo saved for ${reference}.`);
+        await load();
+      } catch (error) { status("main-status", error.message, true); }
+    });
+    input.click();
+  }
+  async function uploadIdPhoto(reference, file) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("ID photo must be a JPEG, PNG or WebP image.");
+    const imageBase64 = await resizeIdPhoto(file);
+    if (imageBase64.length > 3000000) throw new Error("ID photo is too large. Please use a smaller photo.");
+    await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "upload-id", reference, fileName: file.name || "guest-id.jpg", mimeType: "image/jpeg", imageBase64 }) });
+  }
+  function resizeIdPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        try {
+          const scale = Math.min(1, 1600 / image.naturalWidth);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL("image/jpeg", 0.8).split(",")[1]);
+        } catch (error) { URL.revokeObjectURL(url); reject(error); }
+      };
+      image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that photo. Please try another image.")); };
+      image.src = url;
+    });
+  }
+  async function handleIdPhoto(booking) {
+    if (!booking.hasIdPhoto) { pickIdPhoto(booking.reference); return; }
+    try {
+      status("main-status", "Opening ID photo...");
+      const photo = await api(`/api/admin-bookings?action=id-photo&reference=${encodeURIComponent(booking.reference)}`);
+      idPhotoReference = booking.reference;
+      $("id-photo-img").src = `data:${photo.mimeType};base64,${photo.imageBase64}`;
+      $("id-photo-meta").textContent = booking.reference + " · " + (photo.fileName || "ID photo") + (photo.uploadedAt ? " · uploaded " + new Date(photo.uploadedAt).toLocaleString("en-IN") : "");
+      $("id-photo-modal").hidden = false;
+      status("main-status", "");
+    } catch (error) { status("main-status", error.message, true); }
+  }
+  $("id-photo-close").addEventListener("click", () => { $("id-photo-modal").hidden = true; $("id-photo-img").removeAttribute("src"); });
+  $("id-photo-reupload").addEventListener("click", () => { if (idPhotoReference) pickIdPhoto(idPhotoReference); });
+  $("id-photo-modal").addEventListener("click", (event) => { if (event.target === $("id-photo-modal")) $("id-photo-close").click(); });
   function signOut() { staffKey = ""; sessionStorage.removeItem(KEY_NAME); $("desk").classList.add("hidden"); $("signed-label").classList.add("hidden"); $("signin").classList.remove("hidden"); $("staff-key").value = ""; }
   $("inventory-type").addEventListener("change", () => { $("capacity").max = caps[$("inventory-type").value]; $("blocked").max = caps[$("inventory-type").value]; $("capacity").value = defaultCaps[$("inventory-type").value]; $("blocked").value = 0; });
   $("login-form").addEventListener("submit", async (event) => {
@@ -197,6 +257,11 @@
       const amountPaid = Number($("manual-paid").value || 0);
       const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "manual-booking", source: $("source").value, paymentMethod: $("manual-payment-mode").value, totalAmount: Number($("manual-total").value), amountPaid, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, phone: $("manual-phone").value, note: $("manual-note").value }) });
       status("manual-status", `Saved as ${data.reference}; dates are reserved${data.receipt ? ` and receipt ${data.receipt.receiptNumber} is ready` : ""}.`); $("from-date").value = $("manual-in").value; $("to-date").value = $("manual-out").value; await load();
+      const idPhotoFile = $("manual-id-photo").files[0];
+      if (idPhotoFile) {
+        try { await uploadIdPhoto(data.reference, idPhotoFile); $("manual-id-photo").value = ""; status("manual-status", `Saved as ${data.reference}; ID photo saved.`); await load(); }
+        catch (error) { status("manual-status", `Saved as ${data.reference}, but the ID photo did not save: ${error.message}`, true); }
+      }
       if (data.receipt) { const booking = bookings.find((b) => b.reference === data.reference) || { reference:data.reference, guestName:$("manual-name").value, phone:$("manual-phone").value, stayType:$("manual-type").value, checkIn:$("manual-in").value, checkOut:$("manual-out").value, guestCount:Number($("manual-guests").value), source:$("source").value, amountInr:Number($("manual-total").value), paidTotal:Number($("manual-paid").value), payments:[] }; if (printWindow) printReceipt(booking,data.receipt,false,printWindow); else status("manual-status", "Booking saved. Allow pop-ups to print the receipt."); }
     } catch (error) { if (printWindow) printWindow.close(); status("manual-status", error.message, true); }
   });

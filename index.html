@@ -140,7 +140,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
   section{padding:46px 0}
 }
 @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-</style>
+.advline{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);color:var(--gold);font-weight:700}.wa-book{margin-left:10px}.sticky-book{display:none}@media(max-width:720px){.sticky-book{display:block;position:fixed;left:16px;right:16px;bottom:76px;z-index:60;text-align:center;background:var(--gold);color:#171106;padding:14px 18px;border-radius:12px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.45)}.sticky-book.hide{display:none}.wa-book{margin:10px 0 0}}</style>
 
 <link rel="canonical" href="https://www.awarahostels.com/">
 <meta property="og:type" content="website"><meta property="og:title" content="Awara Hostels &amp; Dormitory | Chowk, Lucknow"><meta property="og:description" content="Final discounted dormitory and private room tariffs in Chowk, Lucknow, close to KGMU. Check dates and book online."><meta property="og:url" content="https://www.awarahostels.com/"><meta property="og:image" content="https://www.awarahostels.com/awara-hostels-poster.jpg"><meta name="robots" content="index,follow,max-image-preview:large">
@@ -266,7 +266,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
           <label class="full">What country are you booking from? <span class="req" aria-hidden="true">*</span><select id="payer-country" required><option value="">Choose a country</option><option value="IN">India · domestic booking</option><option value="INT">Outside India · international booking</option></select></label>
           <label class="full">Note (optional)<textarea id="nt" rows="2" placeholder="Arrival time, patient/student stay, or anything else we should know"></textarea></label>
           <label class="full consent"><input id="terms-consent" type="checkbox" required><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">booking terms</a>, including free cancellation until 24 hours before check-in, after which the first night is charged. <span class="req" aria-hidden="true">*</span></span></label>
-          <div class="full"><button class="btn p" id="book-submit" type="submit" style="cursor:pointer">Check dates and continue</button><p class="err" id="err" role="alert"></p><p class="note">Domestic bookings are confirmed after PayU verifies your advance payment (at least 25% of the total); the balance is payable at check-in by cash, UPI or card. International bookings are confirmed after PayPal verifies full payment. If payment fails, message us on WhatsApp — do not pay twice. 2BHK stays always need staff confirmation. We use your details only to manage this booking. See our <a href="privacy.html">Privacy policy</a>.</p><p class="note domestic-payment-status" aria-live="polite">Checking domestic payment availability…</p></div>
+          <div class="full"><button class="btn p" id="book-submit" type="submit" style="cursor:pointer">Check dates and continue</button> <a class="btn s wa-book" id="waBook" href="https://wa.me/918933013188" target="_blank" rel="noopener">Book on WhatsApp instead</a><p class="err" id="err" role="alert"></p><p class="note">Domestic bookings are confirmed after PayU verifies your advance payment (at least 25% of the total); the balance is payable at check-in by cash, UPI or card. International bookings are confirmed after PayPal verifies full payment. If payment fails, message us on WhatsApp — do not pay twice. 2BHK stays always need staff confirmation. We use your details only to manage this booking. See our <a href="privacy.html">Privacy policy</a>.</p><p class="note domestic-payment-status" aria-live="polite">Checking domestic payment availability…</p></div>
         </form>
       </div>
       <div class="card sum">
@@ -275,7 +275,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
           <div><dt>Nights</dt><dd id="sn">–</dd></div>
           <div><dt id="quantity-title">Beds</dt><dd id="sb">1</dd></div>
           <div><dt>Rate</dt><dd id="sr">₹250 per bed / night</dd></div>
-          <div class="tot"><dt>Estimated total</dt><dd id="st">₹250</dd></div>
+          <div class="tot"><dt>Estimated total</dt><dd id="st">₹250</dd></div><div class="advline" id="advLine">Choose dates to see advance amount</div>
         </dl>
         <p class="note" id="booking-note">The listed price is the amount payable for the selected dates — no extra taxes are added at checkout. Availability is checked again when you submit.</p>
         <div id="ok" class="hidden">
@@ -416,7 +416,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     $('guest-field').classList.toggle('hidden',dorm);
     $('quantity-title').textContent=dorm?'Beds':'Guests';$('sb').textContent=dorm?b:g;
     $('sr').textContent=inr(rate)+' per '+unit+' / night';$('sn').textContent=n?n+(n===1?' night':' nights'):'–';
-    $('st').textContent=n?inr(rate*b*n):'Choose dates';
+    $('st').textContent=n?inr(rate*b*n):'Choose dates';var total=rate*b*n,adv=Math.ceil(total*0.25);$('advLine').textContent=n?'Pay now to confirm: '+inr(adv)+' advance (25%) · Balance '+inr(total-adv)+' at check-in':'Choose dates to see advance amount';
     $('booking-note').textContent=(type==='twoBhk'?'2BHK requests need staff confirmation after checking both 1BHK rooms for all selected dates. ':'')+'Listed price is the amount payable — no extra taxes added at checkout. Availability is checked again when you submit.';
     availabilityMessage();
   }
@@ -509,6 +509,7 @@ document.addEventListener('keydown',function(e){if(!lb.classList.contains('hidde
   finally{clearTimeout(timeout)}
 })();
 </script>
-</body>
+<a class="sticky-book" id="stickyBook" href="#book">Book your bed</a><script>(function(){var wa=document.getElementById('waBook');if(wa){wa.addEventListener('click',function(e){e.preventDefault();var g=function(id){var el=document.getElementById(id);return el?el.value:''};var st=document.getElementById('stayType');var acc=st&&st.options[st.selectedIndex]?st.options[st.selectedIndex].text:'';var total=parseInt((document.getElementById('st').textContent||'').replace(/[^0-9]/g,''),10)||0;var adv=Math.ceil(total*0.25);var lines=['Hello Awara Hostels, I want to book.'];if(acc)lines.push('Accommodation: '+acc);if(g('ci'))lines.push('Check-in: '+g('ci'));if(g('co'))lines.push('Check-out: '+g('co'));var qt=document.getElementById('quantity-title'),sb=document.getElementById('sb');if(qt&&sb)lines.push(qt.textContent+': '+sb.textContent);if(g('nm').trim())lines.push('Name: '+g('nm').trim());if(total){lines.push('Estimated total: ₹'+total);lines.push('Advance (25%): ₹'+adv);}window.open('https://wa.me/918933013188?text='+encodeURIComponent(lines.join(String.fromCharCode(10))/*
+*/),'_blank');});}var sticky=document.getElementById('stickyBook'),book=document.getElementById('book');if(sticky&&book&&'IntersectionObserver' in window){new IntersectionObserver(function(en){sticky.classList.toggle('hide',en[0].isIntersecting);},{threshold:0.05}).observe(book);}})();</script></body>
 </html>
 

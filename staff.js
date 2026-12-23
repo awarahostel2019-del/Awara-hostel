@@ -30,13 +30,20 @@
       $("report-date").value = today; $("capacity").value = defaultCaps[$("inventory-type").value];
   }
   let savedGuestHasId = false; let lastReport = null; let birthdayGuests = [];
-  const money = (value) => "Rs " + Number(value || 0).toLocaleString("en-IN");
-  const waLink = (guest, message) => { const phone = String(guest.phone || "").replace(/\D/g, ""); const full = phone.length === 10 ? "91" + phone : phone; const a = document.createElement("a"); a.href = "https://wa.me/" + full + "?text=" + encodeURIComponent(message); a.target = "_blank"; a.rel = "noopener"; a.textContent = "WhatsApp"; return a; };
-  async function loadDashboard() { try { const d = await api("/api/admin-bookings?action=dashboard"); show("dash-checkins", d.checkInsToday); show("dash-checkouts", d.checkOutsToday); show("dash-inhouse", d.guestsInHouse); show("dash-availability", [d.availability.hall, d.availability.eightBed, d.availability.familyDormitory, d.availability.oneBhk].join(" / ")); show("dash-revenue-today", money(d.revenueToday)); show("dash-revenue-month", money(d.revenueThisMonth)); show("dash-total-bookings", d.totalBookings); show("dash-balance", money(d.balanceDue)); status("dashboard-status", ""); } catch (error) { status("dashboard-status", error.message, true); } }
+  const money = (value) => "₹" + Number(value || 0).toLocaleString("en-IN");
+  const fmtDate = (value) => { if (!value) return "—"; const d = new Date(String(value).slice(0,10) + "T12:00:00"); return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); };
+  let userRole = "staff"; let editingReference = ""; let totalEdited = false;
+  const waLink = (guest, message) => { const phone = String(guest.phone || "").replace(/\D/g, ""); const full = phone.length === 10 ? "91" + phone : phone.replace(/^0/, "91"); const a = document.createElement("a"); a.href = "https://wa.me/" + full + "?text=" + encodeURIComponent(message); a.target = "_blank"; a.rel = "noopener"; a.textContent = "WhatsApp"; return a; };
+  async function loadDashboard() { try { const d = await api("/api/admin-bookings?action=dashboard"); userRole = d.role || userRole; show("dash-checkins", d.checkInsToday); show("dash-checkouts", d.checkOutsToday); show("dash-inhouse", d.guestsInHouse); show("dash-availability", "Hall " + d.availability.hall + " · 8-Bed " + d.availability.eightBed + " · Family " + d.availability.familyDormitory + " · 1BHK " + d.availability.oneBhk); show("dash-revenue-today", money(d.revenueToday)); show("dash-revenue-month", money(d.revenueThisMonth)); show("dash-total-bookings", d.totalBookings); show("dash-balance", money(d.balanceDue)); status("dashboard-status", "Revenue = paisa jo asal me mila (refund ghata kar). Occupancy aaj: " + (d.occupancyPercent ?? "-") + "%");
+    const renderList = (id, rows, empty) => { const box = $(id); if (!box) return; box.replaceChildren(); if (!rows || !rows.length) { const p = document.createElement("p"); p.className = "help"; p.textContent = empty; box.appendChild(p); return; } for (const r of rows) { const p = document.createElement("p"); p.textContent = (r.guest_name || "Guest") + " · " + (labels[r.stay_type] || r.stay_type) + " · " + r.guest_count + " guest · " + (r.phone || ""); box.appendChild(p); } };
+    renderList("arrivals-list", d.arrivals, "Aaj koi check-in nahi hai."); renderList("departures-list", d.departures, "Aaj koi check-out nahi hai.");
+    const low = $("low-occupancy"); if (low) { low.classList.toggle("hidden", !d.lowOccupancy); if (d.lowOccupancy) $("low-occupancy-text").textContent = "Aaj occupancy sirf " + d.occupancyPercent + "% hai. Permission diye hue past guests ko WhatsApp par offer bhej sakte ho."; }
+    try { const pc = await api("/api/admin-bookings?action=promo-count"); if ($("promo-count")) $("promo-count").textContent = pc.emailRecipients + " email / " + pc.optedInGuests + " permission wale guest"; } catch {}
+  } catch (error) { status("dashboard-status", error.message, true); } }
   async function loadGuests() { try { const data = await api("/api/admin-bookings?action=birthdays"); show("guests-total", data.totalGuests); birthdayGuests = data.guests || []; const box = $("birthday-list"); box.replaceChildren(); if (!birthdayGuests.length) { const p = document.createElement("p"); p.textContent = "No birthdays today or in the next 7 days."; box.appendChild(p); } for (const guest of birthdayGuests) { const row = document.createElement("p"); row.textContent = (guest.name || "Guest") + " - " + guest.phone + " - " + (guest.isToday ? "Birthday today" : "Birthday in " + guest.daysUntilBirthday + " day(s)") + " - " + guest.totalStays + " stay(s) "; row.appendChild(waLink(guest, "Happy Birthday from Awara Hostels, " + (guest.name || "") + "! We hope you have a wonderful day.")); box.appendChild(row); } } catch (error) { $("birthday-list").textContent = error.message; } }
-  function renderReport(report) { lastReport = report; const box = $("report-output"); box.replaceChildren(); const lines = [["Period", report.period + " (" + report.startDate + " to " + report.endDate + ")"], ["Total bookings", report.totalBookings], ["Total guests", report.totalGuests], ["Occupancy %", report.occupancyPercent], ["Total revenue", money(report.totalRevenue)], ["Advance received", money(report.advanceReceived)], ["Balance due", money(report.balanceDue)], ["Cancellations", report.cancellations]]; const grid = document.createElement("div"); grid.className = "dashboard-grid"; for (const line of lines) { const card = document.createElement("div"); card.className = "dashboard-card"; const strong = document.createElement("strong"); strong.textContent = line[1]; const span = document.createElement("span"); span.textContent = line[0]; card.append(strong, span); grid.appendChild(card); } box.appendChild(grid); const sourceTitle = document.createElement("h3"); sourceTitle.textContent = "Bookings by source"; box.appendChild(sourceTitle); for (const entry of Object.entries(report.bookingsBySource || {})) { const p = document.createElement("p"); p.textContent = entry[0] + ": " + entry[1]; box.appendChild(p); } const roomTitle = document.createElement("h3"); roomTitle.textContent = "Revenue by room type"; box.appendChild(roomTitle); for (const entry of Object.entries(report.revenueByRoomType || {})) { const p = document.createElement("p"); p.textContent = (labels[entry[0]] || entry[0]) + ": " + money(entry[1]); box.appendChild(p); } }
+  function renderReport(report) { lastReport = report; const box = $("report-output"); box.replaceChildren(); const lines = [["Period", report.period + " (" + fmtDate(report.startDate) + " to " + fmtDate(report.endDate) + ")"], ["Total bookings", report.totalBookings], ["Total guests", report.totalGuests], ["Occupancy %", report.occupancyPercent], ["Total revenue", money(report.totalRevenue)], ["Advance received", money(report.advanceReceived)], ["Refunds", money(report.refunds || 0)], ["Balance due", money(report.balanceDue)], ["Cancellations", report.cancellations]]; const grid = document.createElement("div"); grid.className = "dashboard-grid"; for (const line of lines) { const card = document.createElement("div"); card.className = "dashboard-card"; const strong = document.createElement("strong"); strong.textContent = line[1]; const span = document.createElement("span"); span.textContent = line[0]; card.append(strong, span); grid.appendChild(card); } box.appendChild(grid); const sourceTitle = document.createElement("h3"); sourceTitle.textContent = "Bookings by source"; box.appendChild(sourceTitle); for (const entry of Object.entries(report.bookingsBySource || {})) { const p = document.createElement("p"); p.textContent = entry[0] + ": " + entry[1]; box.appendChild(p); } const roomTitle = document.createElement("h3"); roomTitle.textContent = "Revenue by room type"; box.appendChild(roomTitle); for (const entry of Object.entries(report.revenueByRoomType || {})) { const p = document.createElement("p"); p.textContent = (labels[entry[0]] || entry[0]) + ": " + money(entry[1]); box.appendChild(p); } }
   async function loadReport() { const period = $("report-period").value; const date = $("report-date").value || localIso(new Date()); status("report-status", "Loading report..."); try { const report = await api("/api/admin-bookings?action=report&period=" + encodeURIComponent(period) + "&date=" + encodeURIComponent(date)); renderReport(report); status("report-status", ""); } catch (error) { status("report-status", error.message, true); } }
-  async function lookupGuest() { const phone = $("manual-phone").value.replace(/\D/g, "").slice(-10); const note = $("guest-lookup-note"); if (phone.length !== 10) { savedGuestHasId = false; note.textContent = ""; return; } try { const data = await api("/api/admin-bookings?action=guest&phone=" + encodeURIComponent(phone)); const guest = data.guest; savedGuestHasId = Boolean(guest && guest.hasIdPhoto); if (!guest) { note.textContent = isOtaSource() ? "New guest - ID photo can be collected at check-in." : "New guest - ID photo is required."; return; } if (guest.name) $("manual-name").value = guest.name; if (guest.email) $("manual-email").value = guest.email; if (guest.dateOfBirth) $("manual-dob").value = guest.dateOfBirth; note.textContent = "Returning guest - stayed " + guest.totalStays + " time(s)" + (guest.hasIdPhoto ? ", ID saved." : ", ID photo is required."); } catch (error) { note.textContent = error.message; } }
+  async function lookupGuest() { const phone = $("manual-phone").value.replace(/\D/g, "").slice(-10); const note = $("guest-lookup-note"); if (phone.length !== 10) { savedGuestHasId = false; note.textContent = ""; return; } try { const data = await api("/api/admin-bookings?action=guest&phone=" + encodeURIComponent(phone)); const guest = data.guest; savedGuestHasId = Boolean(guest && guest.hasIdPhoto); if (!guest) { note.textContent = isOtaSource() ? "New guest - ID photo can be collected at check-in." : "New guest - ID photo is required."; return; } if (guest.name) $("manual-name").value = guest.name; if (guest.email) $("manual-email").value = guest.email; if (guest.dateOfBirth) $("manual-dob").value = guest.dateOfBirth; if (guest.address) $("manual-address").value = guest.address; if (guest.city) $("manual-city").value = guest.city; if ($("manual-promo-optin")) $("manual-promo-optin").checked = Boolean(guest.promoOptIn); note.textContent = "Returning guest - stayed " + guest.totalStays + " time(s)" + (guest.hasIdPhoto ? ", ID saved." : ", ID photo is required."); } catch (error) { note.textContent = error.message; } }
   function readIdPhoto(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve({ fileName: file.name, mimeType: file.type, imageBase64: String(reader.result || "").split(",")[1] || "" }); reader.onerror = reject; reader.readAsDataURL(file); }); }
   async function load() {
     if (!staffKey || loading) return;
@@ -61,7 +68,7 @@
     const body = $("inventory-rows"); body.replaceChildren();
     for (const item of rows) {
       const row = document.createElement("tr");
-      td(row, item.date); td(row, labels[item.stayType] || item.stayType);
+      td(row, fmtDate(item.date)); td(row, labels[item.stayType] || item.stayType);
       td(row, `${item.capacity} ${["hall","eightBed"].includes(item.stayType) ? "beds" : "room"}`);
       td(row, item.blocked); td(row, item.booked); td(row, item.remaining);
       body.appendChild(row);
@@ -70,15 +77,106 @@
   function actionButton(cell, text, action, className = "secondary") {
     const button = document.createElement("button"); button.type = "button"; button.textContent = text; button.className = className; button.addEventListener("click", action); cell.appendChild(button);
   }
+  function receiptWhatsAppText(booking) {
+    const total = Number(booking.amountInr || 0); const paid = Number(booking.paidTotal || 0);
+    const last = (booking.payments || []).filter((p) => p.kind !== "refund").slice(-1)[0];
+    return "Namaste " + (booking.guestName || "") + " ji, Awara Hostels & Dormitory se aapki receipt:\n" +
+      (last ? "Receipt No: " + last.receiptNumber + "\n" : "") + "Booking ID: " + booking.reference + "\n" +
+      (labels[booking.stayType] || booking.stayType) + " · Check-in " + fmtDate(booking.checkIn) + " (1:00 PM se) · Check-out " + fmtDate(booking.checkOut) + " (11:00 AM tak)\n" +
+      "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
+      "PDF receipt ke liye reply karein, hum bhej denge. Dhanyavaad! — Team Awara, Chowk, Lucknow";
+  }
   function printReceipt(booking, payment, invoice = false, existingWindow = null) {
     const paid = Number(booking.paidTotal || 0);
     const total = Number(booking.amountInr || 0);
-    const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
-    const lines = invoice ? (booking.payments || []).map((p) => `<tr><td>${safe(p.receiptNumber)} · ${safe(new Date(p.createdAt).toLocaleString("en-IN"))}</td><td>${safe(p.method.toUpperCase())}</td><td>₹${Number(p.amount).toLocaleString("en-IN")}</td></tr>`).join("") : `<tr><td>${safe(payment.receiptNumber)} · ${safe(new Date(payment.createdAt).toLocaleString("en-IN"))}</td><td>${safe(payment.method.toUpperCase())}</td><td>₹${Number(payment.amount).toLocaleString("en-IN")}</td></tr>`;
-    const win = existingWindow || window.open("", "_blank", "width=760,height=850");
+    const balance = Math.max(0, total - paid);
+    const isFinal = invoice || balance <= 0;
+    const safe = (value) => String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+    const nights = Math.max(1, Math.round((Date.parse(booking.checkOut + "T00:00:00Z") - Date.parse(booking.checkIn + "T00:00:00Z")) / 86400000) || 1);
+    const qty = Math.max(1, Number(booking.quantity) || 1);
+    const unit = ["hall","eightBed"].includes(booking.stayType) ? "bed(s)" : "room(s)";
+    const rate = total / (nights * qty);
+    const history = (booking.payments || []).filter((p) => p.kind !== "refund");
+    const advance = history.length ? Number(history[0].amount) || 0 : paid;
+    const paidLater = Math.max(0, paid - advance);
+    const receiptNo = payment ? payment.receiptNumber : (history.slice(-1)[0] || {}).receiptNumber || booking.reference;
+    const method = payment ? (paymentLabels[payment.method] || payment.method) : "";
+    const pct = total > 0 ? Math.round(paid * 100 / total) : 0;
+    const terms = "Check-in: 1:00 PM to 11:00 PM. Check-out: 11:00 AM. Valid government ID is required at check-in. PAN card and local Lucknow ID are not accepted. Foreign guests must present passport and visa. Free cancellation until 24 hours before check-in. After that, the first night charge applies, including no-show. " + (isFinal ? "" : "Balance payment is due at check-in. ") + "Dormitory beds are for guests aged 18 and above. Children may stay with parents in private rooms. Please keep your belongings in the locker provided. The hostel is not responsible for unattended valuables. Thank you for " + (isFinal ? "staying with" : "choosing") + " Awara Hostels.";
+    const win = existingWindow || window.open("", "_blank", "width=820,height=1000");
     if (!win) { status("main-status", "Allow pop-ups for this site to print a receipt or invoice.", true); return; }
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${invoice ? "Final invoice" : "Payment receipt"} ${safe(booking.reference)}</title><style>body{font:15px/1.55 Arial,sans-serif;color:#18213c;max-width:760px;margin:30px auto;padding:24px;border:1px solid #ddd}header{display:flex;align-items:center;gap:18px;border-bottom:2px solid #d1ae50;padding-bottom:16px}header img{width:84px;height:84px;object-fit:contain}h1{margin:0;font:28px Georgia,serif}h2{font:20px Georgia,serif;margin-top:26px}table{border-collapse:collapse;width:100%;margin-top:12px}td,th{text-align:left;padding:10px;border-bottom:1px solid #ddd}.total{font-size:18px;font-weight:bold}.terms{margin-top:24px;padding:14px;background:#f8f6f0;font-size:13px}.muted{color:#555}.receipt-mark{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:18px 0}.receipt-mark img{width:110px;height:165px;object-fit:contain}.receipt-mark span{font-size:12px;color:#555}@media print{body{margin:0 auto;border:0}}</style></head><body><header><img src="${location.origin}/awara-receipt-logo.jpeg"><div><h1>Awara Hostels &amp; Dormitory</h1><div>2nd Floor, Akbar Mansion, Chowk, Lucknow · +91 522 4738695</div></div></header><h2>${invoice ? "Final stay invoice" : `${safe(payment.kind).toUpperCase()} payment receipt`}</h2><p><b>Receipt / Booking reference:</b> ${safe(invoice ? booking.reference : payment.receiptNumber)}<br><b>Guest:</b> ${safe(booking.guestName)}${booking.phone ? ` · ${safe(booking.phone)}` : ""}<br><b>Stay:</b> ${safe(labels[booking.stayType])} · ${safe(booking.checkIn)} to ${safe(booking.checkOut)} · ${booking.guestCount} guest(s)<br><b>Source:</b> ${safe(booking.source)}${booking.idType ? `<br><b>ID checked:</b> ${safe(booking.idType)} · ${booking.idVerified ? "Verified by staff" : "Not verified"}` : ""}</p><table><thead><tr><th>${invoice ? "Payment record" : "Payment"}</th><th>Mode</th><th>Amount</th></tr></thead><tbody>${lines}</tbody></table><p class="total">Stay total: ₹${total.toLocaleString("en-IN")}<br>Paid: ₹${paid.toLocaleString("en-IN")}<br>Balance due: ₹${Math.max(0,total-paid).toLocaleString("en-IN")}</p>${paid > 0 ? `<div class="receipt-mark"><span>Payment received and recorded<br>Awara Hostels &amp; Dormitory</span><img src="${location.origin}/awara-receipt-stamp-signature.png" alt="Awara received stamp and authorized signature"></div>` : ""}<p class="muted">${invoice ? "Thank you for staying with Awara Hostels." : "This receipt records the payment listed above."} Taxes, if applicable, are not separately stated on this receipt.</p><div class="terms"><b>Terms &amp; conditions</b><br>Booking dates and accommodation are as listed. Check-in/check-out timing and house rules should be confirmed with Awara. Valid government photo ID is required at check-in. Cancellation or refund requests must be made directly to Awara and are reviewed individually. Please retain this receipt and contact Awara promptly if any detail is incorrect.</div><p class="muted">Generated from Awara staff booking desk · ${new Date().toLocaleString("en-IN")}</p><script>window.onload=()=>{document.querySelectorAll('img').forEach(img=>img.onerror=()=>img.remove());setTimeout(()=>window.print(),350)}<\/script></body></html>`);
+    const col = (h, v, sub) => `<div class="col"><div class="ch">${safe(h)}</div><div class="cv"><b>${safe(v)}</b>${sub ? `<div class="sub">${safe(sub)}</div>` : ""}</div></div>`;
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${isFinal ? "Final Checkout Receipt" : "Advance Booking Receipt"} ${safe(receiptNo)}</title><style>
+      body{font:14px/1.5 Arial,sans-serif;color:#1d2741;background:#fbf3df;margin:0;padding:22px}
+      .page{max-width:760px;margin:auto;background:#fffaf0;border:2px solid #c9a227;outline:1px solid #c9a227;outline-offset:4px;padding:22px}
+      header{background:#14213d;color:#fff;border:1px solid #c9a227;padding:16px;display:flex;gap:16px;align-items:center}
+      header img{width:76px;height:76px;object-fit:contain;background:#fff;border-radius:8px}
+      h1{margin:0;font-size:30px;letter-spacing:1px}.sub2{color:#c9a227;font-weight:700}.tag{color:#f3e5bd;font-size:12px}
+      h2{text-align:center;color:#0d1830;margin:16px 0 4px}.rule{width:160px;height:3px;background:#c9a227;margin:6px auto 14px}
+      .cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.col{border:1px solid #d9c48f}.ch{background:#14213d;color:#fff;font-size:11px;font-weight:700;padding:6px 9px}.cv{padding:8px 9px;background:#fffaf0}.sub{color:#5b6472;font-size:12px}
+      .sec{background:#0d1830;color:#fff;font-weight:700;padding:7px 10px;margin-top:14px;border:1px solid #c9a227}
+      table{width:100%;border-collapse:collapse}td,th{border:1px solid #d9c48f;padding:8px 10px;text-align:left}th{background:#14213d;color:#fff;font-size:12px}.r{text-align:right}
+      .boxes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.box{border:2px solid #c9a227;text-align:center;padding:12px;background:#e7f0ec}.box.b{background:#fdf3e3}.box .amt{font-size:24px;font-weight:800;color:#0d1830}.box .lab{color:#14213d;font-weight:700;font-size:12px}
+      .terms{border:1px solid #d9c48f;background:#fffaf0;padding:12px;font-size:13px}
+      .sign{display:flex;justify-content:flex-end;align-items:flex-end;gap:14px;margin-top:14px;text-align:right}.sign img{width:170px;max-height:90px;object-fit:contain}
+      footer{text-align:center;color:#14213d;font-weight:700;border-top:2px solid #c9a227;margin-top:16px;padding-top:10px}
+      .actions{text-align:center;margin:14px}.actions button,.actions a{padding:10px 16px;margin:4px;border-radius:8px;border:0;background:#14213d;color:#fff;font-weight:700;text-decoration:none;cursor:pointer}
+      @media print{body{background:#fff;padding:0}.actions{display:none}.page{border:0;outline:0}}
+    </style></head><body><div class="actions"><button onclick="window.print()">Print / PDF save karo</button>${booking.phone ? `<a target="_blank" rel="noopener" href="https://wa.me/${String(booking.phone).replace(/\D/g,"").length===10?"91"+String(booking.phone).replace(/\D/g,""):String(booking.phone).replace(/\D/g,"")}?text=${encodeURIComponent(receiptWhatsAppText(booking))}">WhatsApp par receipt bhejo</a>` : ""}<button onclick="window.close()">Band karo</button></div>
+    <div class="page">
+      <header><img src="${location.origin}/awara-receipt-logo.jpeg" alt="Awara logo"><div><h1>AWARA HOSTELS</h1><div class="sub2">&amp; DORMITORY-CHOWK, LUCKNOW</div><div class="tag">Born Free. Stay Awara.</div><div>2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003</div><div><b>Call: +91 91253 13888 | WhatsApp: +91 89330 13188 | info@awarahostels.com</b></div></div></header>
+      <h2>${isFinal ? "Final Checkout Receipt" : "Advance Booking Receipt"}</h2><div class="rule"></div>
+      <div class="cols">${col("RECEIPT NO.", receiptNo)}${col("GUEST", booking.guestName || "Guest")}${col(isFinal ? "PAYMENT STATUS" : "BOOKING SOURCE", isFinal ? "Fully Paid" : (booking.source || "Direct"))}</div>
+      <div class="cols">${col("BOOKING ID", booking.reference)}${col("PHONE", booking.phone || "-")}${col(isFinal ? "CHECKOUT DATE" : "RECEIPT DATE", fmtDate(isFinal ? booking.checkOut : new Date().toISOString().slice(0,10)))}${col("GUESTS", booking.guestCount || qty)}</div>
+      <div class="sec">STAY DETAILS</div>
+      <div class="cols">${col("Accommodation", labels[booking.stayType] || booking.stayType, qty + " " + unit)}${col("Check-in", fmtDate(booking.checkIn), "from 1:00 PM")}${col("Check-out", fmtDate(booking.checkOut), "by 11:00 AM")}${col("Nights", nights)}</div>
+      <div class="sec">${isFinal ? "CHARGES &amp; PAYMENTS" : "CHARGES"}</div>
+      <table><tr><th>Description</th><th class="r">Rate</th><th class="r">Qty</th><th class="r">Amount</th></tr>
+      <tr><td>${safe(labels[booking.stayType] || booking.stayType)} ${safe(unit)}</td><td class="r">${money(rate)}.00</td><td class="r">${qty} x ${nights} night(s)</td><td class="r">${money(total)}.00</td></tr>
+      <tr><td>Taxes</td><td class="r">-</td><td class="r">-</td><td class="r">₹0.00</td></tr>
+      <tr><td><b>Total Payable</b></td><td></td><td></td><td class="r"><b>${money(total)}.00</b></td></tr>
+      ${isFinal ? `<tr><td>Advance paid</td><td></td><td></td><td class="r">${money(advance)}.00</td></tr><tr><td>Paid at check-in / checkout</td><td></td><td></td><td class="r">${money(paidLater)}.00</td></tr>` : ""}
+      </table>
+      <div class="boxes">
+        ${isFinal ? `<div class="box"><div class="lab">TOTAL PAID</div><div class="amt">${money(paid)}.00</div><div>Advance ${money(advance)} · Baad me ${money(paidLater)}</div></div><div class="box b"><div class="lab">BALANCE DUE</div><div class="amt">₹0.00</div><div><b>STATUS: PAID</b></div></div>`
+        : `<div class="box"><div class="lab">ADVANCE PAID</div><div class="amt">${money(paid)}.00</div><div>${safe(method)} · ${pct}% of total amount</div></div><div class="box b"><div class="lab">BALANCE AT CHECK-IN</div><div class="amt">${money(balance)}.00</div><div>Cash / UPI / Card</div></div>`}
+      </div>
+      <div class="sec">RULES &amp; TERMS</div><div class="terms">${safe(terms)}</div>
+      <div class="sign"><div>Authorised Signatory<br><span class="sub">For Awara Hostels &amp; Dormitory</span></div><img src="${location.origin}/awara-receipt-stamp-signature.png" alt="Signature and RECEIVED stamp"></div>
+      <footer>awarahostels.com | Near KGMU, Chowk, Lucknow</footer>
+    </div></body></html>`);
     win.document.close();
+  }
+  function startEdit(booking) {
+    editingReference = booking.reference;
+    $("manual-phone").value = booking.phone || ""; $("manual-name").value = booking.guestName || "";
+    $("manual-email").value = booking.guestEmail || ""; $("manual-address").value = booking.guestAddress || "";
+    $("manual-city").value = booking.guestCity || ""; $("manual-state").value = booking.guestState || "";
+    $("manual-pin").value = booking.guestPin || ""; $("manual-emergency-name").value = booking.emergencyName || "";
+    $("manual-emergency-phone").value = booking.emergencyPhone || ""; $("manual-id-last4").value = booking.idNumberLast4 || "";
+    if (booking.idType) $("manual-id-type").value = booking.idType;
+    $("manual-type").value = booking.stayType; $("manual-bed").value = booking.bedNumber || "";
+    $("manual-in").value = booking.checkIn; $("manual-out").value = booking.checkOut;
+    $("manual-quantity").value = booking.quantity; $("manual-guests").value = booking.guestCount;
+    $("manual-note").value = booking.note || ""; $("manual-total").value = booking.amountInr; totalEdited = true;
+    $("manual-submit").textContent = "Booking update karo (" + booking.reference + ")";
+    $("manual-cancel-edit").classList.remove("hidden");
+    document.getElementById("manual-form").scrollIntoView({ behavior: "smooth" });
+    status("manual-status", "Edit mode: " + booking.reference + " — badlav karke update dabao.");
+  }
+  async function deleteBooking(reference) {
+    if (!confirm("Ye cancelled/expired booking hamesha ke liye delete ho jayegi: " + reference + ". Pakka?")) return;
+    try { await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete-booking", reference }) }); status("main-status", reference + " delete ho gayi."); await load(); }
+    catch (error) { status("main-status", error.message, true); }
+  }
+  async function recordRefund(booking) {
+    const amount = Number(prompt("Refund kitna diya? (₹) Balance refund due: " + money(booking.refundDue), String(booking.refundDue || "")));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const modeNumber = prompt("Refund mode: 1 Cash, 2 Card, 3 UPI, 4 OTA, 5 Other", "3");
+    const modes = {"1":"cash","2":"card","3":"upi","4":"ota","5":"other"};
+    if (!modes[modeNumber]) return;
+    try { await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "record-refund", reference: booking.reference, amount, method: modes[modeNumber] }) }); status("main-status", "Refund record ho gaya: " + money(amount)); await load(); }
+    catch (error) { status("main-status", error.message, true); }
   }
   async function updateStay(booking, action) {
     let payload = { action: "update-stay", reference: booking.reference, stayAction: action };
@@ -110,13 +208,15 @@
       else status("main-status", `Payment saved (${data.receipt.receiptNumber}). Allow pop-ups to print its receipt.`);
     } catch (error) { if (printWindow) printWindow.close(); status("main-status", error.message, true); }
   }
-  function renderBookings(rows) {
+  function renderBookings(allRows) {
+    const q = ($("booking-search") && $("booking-search").value || "").trim().toLowerCase();
+    const rows = q ? allRows.filter((b) => [b.reference, b.guestName, b.phone, b.guestEmail].join(" ").toLowerCase().includes(q)) : allRows;
     const body = $("booking-rows"); body.replaceChildren();
     if (!rows.length) { const row = document.createElement("tr"); td(row, "No bookings in this date range."); body.appendChild(row); return; }
     for (const booking of rows) {
       const row = document.createElement("tr");
-      td(row, `${booking.reference}\n${booking.checkIn} → ${booking.checkOut}`);
-      td(row, `${labels[booking.stayType] || booking.stayType}\n${booking.quantity} · ${booking.guestCount} guests`);
+      td(row, `${booking.reference}\n${fmtDate(booking.checkIn)} → ${fmtDate(booking.checkOut)}`);
+      td(row, `${labels[booking.stayType] || booking.stayType}${booking.bedNumber ? " · " + booking.bedNumber : ""}\n${booking.quantity} · ${booking.guestCount} guests${booking.guestCity ? " · " + booking.guestCity : ""}`);
       td(row, `${booking.guestName || ""}${booking.phone ? `\n${booking.phone}` : ""}${booking.guestEmail ? `\n${booking.guestEmail}` : ""}`);
       td(row, booking.source);
       td(row, paymentLabels[booking.paymentMethod] || paymentLabels[booking.paymentProvider] || "Not recorded");
@@ -139,12 +239,16 @@
         if (booking.stayStatus === "booked") actionButton(cell, "Check in · verify ID", () => updateStay(booking,"check-in"));
         if (booking.stayStatus === "checked_in") {
           actionButton(cell, "Mark checked out", () => updateStay(booking,"check-out"));
-          if (booking.phone) { const wa = document.createElement("a"); wa.className = "pill"; wa.target = "_blank"; wa.rel = "noopener"; const digits = String(booking.phone).replace(/\D/g, ""); wa.href = `https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${booking.guestName || ""}, this is Awara Hostels. A reminder that your scheduled checkout date is ${booking.checkOut}. Please contact reception if you need assistance.`)}`; wa.textContent = `Prepare checkout reminder · ${booking.checkOut}`; cell.appendChild(wa); }
+          if (booking.phone) { const wa = document.createElement("a"); wa.className = "pill"; wa.target = "_blank"; wa.rel = "noopener"; const digits = String(booking.phone).replace(/\D/g, ""); wa.href = `https://wa.me/${digits.length===10?"91"+digits:digits}?text=${encodeURIComponent(`Hello ${booking.guestName || ""}, this is Awara Hostels. A reminder that your scheduled checkout date is ${fmtDate(booking.checkOut)}. Please contact reception if you need assistance.`)}`; wa.textContent = `Prepare checkout reminder · ${fmtDate(booking.checkOut)}`; cell.appendChild(wa); }
         }
         if (Number(booking.balanceDue) > 0) actionButton(cell, `Collect balance · ₹${Number(booking.balanceDue).toLocaleString("en-IN")}`, () => recordPayment(booking));
         if ((booking.payments || []).length) for (const payment of booking.payments) actionButton(cell, `Print ${payment.kind} receipt`, () => printReceipt(booking,payment));
         if (booking.stayStatus === "checked_out") actionButton(cell, "Print final invoice", () => printReceipt(booking,null,true));
       }
+      if (booking.phone && (booking.payments || []).length) { const wa = waLink(booking, receiptWhatsAppText(booking)); wa.className = "pill"; wa.textContent = "WhatsApp receipt"; cell.appendChild(wa); }
+      if (!["cancelled","expired"].includes(booking.status)) actionButton(cell, "Edit", () => startEdit(booking));
+      if (["cancelled","expired"].includes(booking.status)) actionButton(cell, "Delete", () => deleteBooking(booking.reference), "danger");
+      if (Number(booking.refundDue) > 0) actionButton(cell, "Refund " + money(booking.refundDue), () => recordRefund(booking));
       actionButton(cell, booking.hasIdPhoto ? "ID ✓" : "ID photo", () => handleIdPhoto(booking));
       row.appendChild(cell); body.appendChild(row);
     }
@@ -241,7 +345,7 @@
   $("id-photo-reupload").addEventListener("click", () => { if (idPhotoReference) pickIdPhoto(idPhotoReference); });
   $("id-photo-modal").addEventListener("click", (event) => { if (event.target === $("id-photo-modal")) $("id-photo-close").click(); });
   function signOut() { staffKey = ""; sessionStorage.removeItem(KEY_NAME); $("desk").classList.add("hidden"); $("signed-label").classList.add("hidden"); $("signin").classList.remove("hidden"); $("staff-key").value = ""; }
-  $("inventory-type").addEventListener("change", () => { $("capacity").max = caps[$("inventory-type").value]; $("blocked").max = caps[$("inventory-type").value]; $("report-date").value = today; $("capacity").value = defaultCaps[$("inventory-type").value]; $("blocked").value = 0; });
+  $("inventory-type").addEventListener("change", () => { $("capacity").max = caps[$("inventory-type").value]; $("blocked").max = caps[$("inventory-type").value]; $("capacity").value = defaultCaps[$("inventory-type").value]; $("blocked").value = 0; });
   $("login-form").addEventListener("submit", async (event) => {
     event.preventDefault(); staffKey = $("staff-key").value;
     try {
@@ -259,18 +363,23 @@
       status("inventory-status", `Saved ${data.updated} nights.`); $("from-date").value = $("inventory-from").value; $("to-date").value = $("inventory-to").value; await load();
     } catch (error) { status("inventory-status", error.message, true); }
   });
-  const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]); function isOtaSource() { return OTA_SOURCES.has($("source").value); } function syncManualRequirements() { const ota = isOtaSource(); $("manual-phone").required = !ota; $("manual-phone-label").firstChild.textContent = ota ? "Phone (optional for OTA)" : "Phone (required)"; $("manual-id-label").firstChild.textContent = ota ? "Guest ID photo (optional for OTA; collected at check-in)" : "Guest ID photo (required)"; } $("source").addEventListener("change", syncManualRequirements); syncManualRequirements(); $("manual-form").addEventListener("submit", async (event) => {
-    event.preventDefault(); status("manual-status", "Recording the reservation…");
+  const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]); function isOtaSource() { return OTA_SOURCES.has($("source").value); } function syncManualRequirements() { const ota = isOtaSource(); $("manual-phone").required = !ota; $("manual-phone-label").firstChild.textContent = ota ? "Phone / WhatsApp (OTA ke liye optional) " : "Phone / WhatsApp * (pehle ye bharo — purana guest auto-fill hoga) "; $("manual-id-label").firstChild.textContent = ota ? "Guest ID photo (OTA: check-in par le sakte ho) " : "Guest ID photo * (required) "; } $("source").addEventListener("change", syncManualRequirements); syncManualRequirements(); $("manual-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (editingReference) {
+      status("manual-status", "Booking update ho rahi hai…");
+      try {
+        await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update-booking", reference: editingReference, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, guestEmail: $("manual-email").value.trim(), phone: $("manual-phone").value, note: $("manual-note").value, totalAmount: Number($("manual-total").value), guestAddress: $("manual-address").value, guestCity: $("manual-city").value, bedNumber: $("manual-bed").value, idNumberLast4: $("manual-id-last4").value }) });
+        status("manual-status", editingReference + " update ho gayi."); editingReference = ""; $("manual-submit").textContent = "Record this confirmed booking"; $("manual-cancel-edit").classList.add("hidden"); await load();
+      } catch (error) { status("manual-status", error.message, true); }
+      return;
+    }
+    status("manual-status", "Recording the reservation…");
     const printWindow = Number($("manual-paid").value || 0) > 0 ? window.open("", "_blank", "width=760,height=850") : null;
     try {
-      const isOta = isOtaSource(); if (!isOta && !$("manual-phone").value.trim()) { status("manual-status", "Guest phone is required for offline / walk-in bookings.", true); if (printWindow) printWindow.close(); return; } const idFile = $("manual-id-photo").files[0]; if (!idFile && !savedGuestHasId && !isOta) { status("manual-status", "ID photo is required. Please add the guest ID photo before saving.", true); if (printWindow) printWindow.close(); return; } const idPhoto = idFile ? await readIdPhoto(idFile) : null; const amountPaid = Number($("manual-paid").value || 0);
-      const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "manual-booking", guestEmail: $("manual-email").value.trim(), dateOfBirth: $("manual-dob").value || null, idPhoto, source: $("source").value, paymentMethod: $("manual-payment-mode").value, totalAmount: Number($("manual-total").value), amountPaid, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, phone: $("manual-phone").value, note: $("manual-note").value }) });
+      const isOta = isOtaSource(); if (!isOta && !$("manual-phone").value.trim()) { status("manual-status", "Guest phone is required for offline / walk-in bookings.", true); if (printWindow) printWindow.close(); return; } const idFile = $("manual-id-photo").files[0]; if (!idFile && !savedGuestHasId && !isOta) { status("manual-status", "ID photo is required. Please add the guest ID photo before saving.", true); if (printWindow) printWindow.close(); return; } const idPhoto = idFile ? { fileName: idFile.name, mimeType: "image/jpeg", imageBase64: await resizeIdPhoto(idFile) } : null; const amountPaid = Number($("manual-paid").value || 0);
+      const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "manual-booking", guestEmail: $("manual-email").value.trim(), dateOfBirth: $("manual-dob").value || null, idPhoto, source: $("source").value, paymentMethod: $("manual-payment-mode").value, totalAmount: Number($("manual-total").value), amountPaid, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, phone: $("manual-phone").value, note: $("manual-note").value, guestAddress: $("manual-address").value, guestCity: $("manual-city").value, guestState: $("manual-state").value, guestPin: $("manual-pin").value, emergencyName: $("manual-emergency-name").value, emergencyPhone: $("manual-emergency-phone").value, idType: $("manual-id-type").value, idNumberLast4: $("manual-id-last4").value, bedNumber: $("manual-bed").value, promoOptIn: $("manual-promo-optin").checked }) });
       status("manual-status", `Saved as ${data.reference}; dates are reserved${data.receipt ? ` and receipt ${data.receipt.receiptNumber} is ready` : ""}.`); $("from-date").value = $("manual-in").value; $("to-date").value = $("manual-out").value; await load();
-      const idPhotoFile = $("manual-id-photo").files[0];
-      if (idPhotoFile) {
-        try { await uploadIdPhoto(data.reference, idPhotoFile); $("manual-id-photo").value = ""; status("manual-status", `Saved as ${data.reference}; ID photo saved.`); await load(); }
-        catch (error) { status("manual-status", `Saved as ${data.reference}, but the ID photo did not save: ${error.message}`, true); }
-      }
+      if ($("manual-id-photo").files[0]) { $("manual-id-photo").value = ""; $("manual-id-preview").classList.add("hidden"); }
       if (data.receipt) { const booking = bookings.find((b) => b.reference === data.reference) || { reference:data.reference, guestName:$("manual-name").value, phone:$("manual-phone").value, stayType:$("manual-type").value, checkIn:$("manual-in").value, checkOut:$("manual-out").value, guestCount:Number($("manual-guests").value), source:$("source").value, amountInr:Number($("manual-total").value), paidTotal:Number($("manual-paid").value), payments:[] }; if (printWindow) printReceipt(booking,data.receipt,false,printWindow); else status("manual-status", "Booking saved. Allow pop-ups to print the receipt."); }
     } catch (error) { if (printWindow) printWindow.close(); status("manual-status", error.message, true); }
   });
@@ -283,7 +392,8 @@
     $("manual-guests").value = Math.min(Number($("manual-guests").value) || 1, Number($("manual-guests").max));
     updateEstimate();
   });
-  function updateEstimate() {
+  $("manual-total").addEventListener("input", () => { totalEdited = true; });
+  function updateEstimate() { if (totalEdited && !editingReference) return;
     const nights = Math.max(1, Math.round((Date.parse(`${$("manual-out").value}T00:00:00Z`) - Date.parse(`${$("manual-in").value}T00:00:00Z`))/86400000));
     const type = $("manual-type").value;
     const nightly = type === "twoBhk" && Number($("manual-guests").value) > 5 ? 3500 : rates[type];
@@ -294,7 +404,30 @@
 
   $("inventory-type").dispatchEvent(new Event("change"));
   $("manual-type").dispatchEvent(new Event("change"));
-  $("manual-phone").addEventListener("input", lookupGuest); $("promo-form").addEventListener("submit", async (event) => { event.preventDefault(); const subject = $("promo-subject").value.trim(); const message = $("promo-message").value.trim(); status("promo-status", "Sending promotion email..."); try { const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send-promo", subject, message }) }); status("promo-status", "Promotion email sent to " + data.sent + " guest(s). Failed: " + data.failed + "."); const box = $("promo-whatsapp"); box.replaceChildren(); const title = document.createElement("p"); title.textContent = "WhatsApp links for birthday guests:"; box.appendChild(title); for (const guest of birthdayGuests) { const row = document.createElement("p"); row.textContent = (guest.name || "Guest") + " - " + guest.phone + " "; row.appendChild(waLink(guest, subject + "\n\n" + message)); box.appendChild(row); } } catch (error) { status("promo-status", error.message, true); } }); $("report-form").addEventListener("submit", (event) => { event.preventDefault(); loadReport(); }); $("report-csv").addEventListener("click", async () => { if (!lastReport) await loadReport(); if (!lastReport) return; const rows = [["Metric", "Value"], ["Period", lastReport.period], ["Start", lastReport.startDate], ["End", lastReport.endDate], ["Total bookings", lastReport.totalBookings], ["Total guests", lastReport.totalGuests], ["Occupancy %", lastReport.occupancyPercent], ["Total revenue", lastReport.totalRevenue], ["Advance received", lastReport.advanceReceived], ["Balance due", lastReport.balanceDue], ["Cancellations", lastReport.cancellations]]; for (const entry of Object.entries(lastReport.bookingsBySource || {})) rows.push(["Bookings - " + entry[0], entry[1]]); for (const entry of Object.entries(lastReport.revenueByRoomType || {})) rows.push(["Revenue - " + (labels[entry[0]] || entry[0]), entry[1]]); const csv = rows.map((row) => row.map((cell) => "\"" + String(cell).replace(/"/g, "\"\"") + "\"").join(",")).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "awara-report-" + lastReport.period + "-" + lastReport.date + ".csv"; a.click(); URL.revokeObjectURL(a.href); }); setDefaults();
+  $("manual-phone").addEventListener("input", lookupGuest); const promoPayload = () => ({ action: "send-promo", subject: $("promo-subject").value.trim(), message: $("promo-message").value.trim(), discount: $("promo-discount").value.trim(), code: $("promo-code").value.trim(), validity: $("promo-validity").value.trim() });
+  const updatePromoPreview = () => { const d = promoPayload(); const lines = [d.discount ? "Offer: " + d.discount : "", d.code ? "Promo code: " + d.code : "", d.validity ? "Valid: " + d.validity : ""].filter(Boolean); $("promo-preview").textContent = (d.subject || "(subject)") + "\n\nHi Guest,\n\n" + (d.message || "(message)") + (lines.length ? "\n\n" + lines.join("\n") : "") + "\n\n- Awara Hostels"; };
+  ["promo-subject","promo-message","promo-discount","promo-code","promo-validity"].forEach((id) => $(id).addEventListener("input", updatePromoPreview));
+  $("promo-test").addEventListener("click", async () => { const to = $("promo-test-email").value.trim(); if (!to) { status("promo-status", "Pehle test email likho.", true); return; } status("promo-status", "Test email bhej rahe hain…"); try { const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...promoPayload(), testEmail: to }) }); status("promo-status", data.sent ? "Test email gaya: " + to : "Test email nahi gaya — email setup check karo.", !data.sent); } catch (error) { status("promo-status", error.message, true); } });
+  $("promo-form").addEventListener("submit", async (event) => { event.preventDefault(); if (!confirm("Promotion email permission wale sab guests ko jayega. Pakka bhejein?")) return; $("promo-send").disabled = true; status("promo-status", "Sending promotion email..."); try { const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(promoPayload()) }); status("promo-status", "Promotion email sent to " + data.sent + " guest(s). Failed: " + data.failed + "."); const box = $("promo-whatsapp"); box.replaceChildren(); const title = document.createElement("p"); title.textContent = "WhatsApp links (birthday guests):"; box.appendChild(title); for (const guest of birthdayGuests) { const row = document.createElement("p"); row.textContent = (guest.name || "Guest") + " - " + guest.phone + " "; row.appendChild(waLink(guest, promoPayload().subject + "\n\n" + promoPayload().message)); box.appendChild(row); } } catch (error) { status("promo-status", error.message, true); } finally { $("promo-send").disabled = false; } });
+  const downloadCsv = (name, rows) => { const csv = rows.map((row) => row.map((cell) => '"' + String(cell ?? "").replace(/"/g, '""') + '"').join(",")).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = name; a.click(); URL.revokeObjectURL(a.href); };
+  $("bookings-csv").addEventListener("click", () => { if (userRole !== "owner") { status("report-status", "CSV download owner-only hai.", true); return; } if (!confirm("Bookings CSV me guest naam, phone aur email hoga. Surakshit jagah rakho. Download karein?")) return; downloadCsv("awara-bookings.csv", [["Reference","Guest","Phone","Email","City","Stay","Bed","Check-in","Check-out","Guests","Source","Status","Total INR","Paid INR","Balance INR"], ...bookings.map((b) => [b.reference,b.guestName,b.phone,b.guestEmail,b.guestCity,labels[b.stayType]||b.stayType,b.bedNumber,b.checkIn,b.checkOut,b.guestCount,b.source,b.status,b.amountInr,b.paidTotal,b.balanceDue])]); });
+  $("guests-csv").addEventListener("click", async () => { if (userRole !== "owner") { status("report-status", "CSV download owner-only hai.", true); return; } if (!confirm("Guests CSV me guest naam, phone aur email hoga. Surakshit jagah rakho. Download karein?")) return; try { const data = await api("/api/admin-bookings?action=guests&q="); downloadCsv("awara-guests.csv", [["Guest","Phone","Email","Stays","Last check-out","Total spent INR"], ...(data.guests||[]).map((g) => [g.name,g.phone,g.email,g.totalStays,g.lastCheckOut,g.totalSpent])]); } catch (error) { status("report-status", error.message, true); } });
+  $("report-form").addEventListener("submit", (event) => { event.preventDefault(); loadReport(); }); $("report-csv").addEventListener("click", async () => { if (!lastReport) await loadReport(); if (!lastReport) return; const rows = [["Metric", "Value"], ["Period", lastReport.period], ["Start", lastReport.startDate], ["End", lastReport.endDate], ["Total bookings", lastReport.totalBookings], ["Total guests", lastReport.totalGuests], ["Occupancy %", lastReport.occupancyPercent], ["Total revenue", lastReport.totalRevenue], ["Advance received", lastReport.advanceReceived], ["Refunds", lastReport.refunds || 0], ["Balance due", lastReport.balanceDue], ["Cancellations", lastReport.cancellations]]; for (const entry of Object.entries(lastReport.bookingsBySource || {})) rows.push(["Bookings - " + entry[0], entry[1]]); for (const entry of Object.entries(lastReport.revenueByRoomType || {})) rows.push(["Revenue - " + (labels[entry[0]] || entry[0]), entry[1]]); const csv = rows.map((row) => row.map((cell) => "\"" + String(cell).replace(/"/g, "\"\"") + "\"").join(",")).join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "awara-report-" + lastReport.period + "-" + (lastReport.startDate || lastReport.date) + ".csv"; a.click(); URL.revokeObjectURL(a.href); }); $("manual-cancel-edit").addEventListener("click", () => { editingReference = ""; totalEdited = false; $("manual-submit").textContent = "Record this confirmed booking"; $("manual-cancel-edit").classList.add("hidden"); status("manual-status", "Edit cancel ho gaya."); });
+  $("manual-id-photo").addEventListener("change", () => { const f = $("manual-id-photo").files[0]; const img = $("manual-id-preview"); if (!f) { img.classList.add("hidden"); return; } if (!["image/jpeg","image/png","image/webp"].includes(f.type)) { status("manual-status", "ID photo JPEG, PNG ya WebP honi chahiye.", true); $("manual-id-photo").value = ""; return; } img.src = URL.createObjectURL(f); img.classList.remove("hidden"); });
+  if ($("booking-search")) $("booking-search").addEventListener("input", () => renderBookings(bookings));
+  const goModule = (name) => { const b = document.querySelector('[data-nav="' + name + '"]'); if (b) b.click(); };
+  if ($("qa-new")) $("qa-new").addEventListener("click", () => { goModule("bookings"); document.getElementById("manual-form").scrollIntoView({ behavior: "smooth" }); $("manual-phone").focus(); });
+  if ($("qa-arrivals")) $("qa-arrivals").addEventListener("click", () => { goModule("dashboard"); $("arrivals-list").scrollIntoView({ behavior: "smooth" }); });
+  if ($("qa-dues")) $("qa-dues").addEventListener("click", () => { goModule("bookings"); const due = bookings.filter((b) => Number(b.balanceDue) > 0 && b.status === "confirmed"); status("main-status", due.length ? due.length + " booking par balance due hai: " + due.map((b) => b.guestName + " " + money(b.balanceDue)).join(", ") : "Koi balance due nahi hai."); });
+  if ($("offer-whatsapp-load")) $("offer-whatsapp-load").addEventListener("click", async () => {
+    const box = $("offer-whatsapp-list"); box.textContent = "Loading…";
+    try { const data = await api("/api/admin-bookings?action=offer-guests"); box.replaceChildren();
+      if (!data.guests.length) { box.textContent = "Abhi kisi past guest ne offer ki permission nahi di hai. Entry ke time permission wala tick lagao."; return; }
+      const msg = "Namaste! Awara Hostels, Chowk Lucknow se special offer — " + ($("promo-discount").value || "discount") + ($("promo-code").value ? " code " + $("promo-code").value : "") + ". Booking ke liye reply karein.";
+      for (const g of data.guests) { const p = document.createElement("p"); p.textContent = (g.name || "Guest") + " · " + g.phone + " "; p.appendChild(waLink(g, msg)); box.appendChild(p); }
+    } catch (error) { box.textContent = error.message; }
+  });
+  setDefaults();
   if (staffKey) { $("staff-key").value = staffKey; $("signin").classList.add("hidden"); $("desk").classList.remove("hidden"); $("signed-label").classList.remove("hidden"); load(); }
   window.setInterval(() => { if (staffKey) load(); }, 60000);
 })();

@@ -224,3 +224,31 @@ th{background:linear-gradient(90deg,#043f3a,#0a5c55)!important;color:#f6d67c!imp
 td{font-size:12px!important;padding:5px 8px!important}tbody tr:nth-child(even){background:#fdf0d0!important}tbody tr:nth-child(odd){background:#fffdf5!important}
 .badge,.pill{background:#fdf0d0!important;color:#8a5a00!important;font-size:10.5px!important}
 @media(max-width:860px){main{padding:116px 10px 24px!important}.aw-sidebar{border-right:0!important;border-bottom:2px solid #d9a62e!important}.dashboard-grid,.kpi,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}.dashboard-card{padding:8px!important}.dashboard-card strong{font-size:17px!important}.card,section.card,details.card{padding:9px!important}}
+
+/* Register fixes 2026-12-23: standard readable font, mobile cards, no nav overflow */
+body{font-size:15px!important}
+label{font-size:14px!important}
+input,select,textarea{font-size:15px!important;padding:9px 11px!important}
+button:not(.aw-nav button):not(.hk-chip){font-size:14px!important;padding:9px 14px!important}
+p,.lead,.help{font-size:14px!important}
+.dashboard-card strong{font-size:24px!important;overflow-wrap:anywhere}
+.dashboard-card span{font-size:12.5px!important}
+fieldset{border:1.5px solid #d9a62e;border-radius:12px;margin:0 0 14px;padding:12px;background:#fffdf5}
+legend{font-weight:800;color:#064e4a;padding:0 8px}
+#report-output .dashboard-card strong{font-size:20px!important}
+#report-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#report-form label{min-width:150px}
+.aw-nav{flex-wrap:wrap}
+@media(max-width:860px){
+  .aw-sidebar{overflow-x:visible!important;flex-wrap:wrap;height:auto}
+  .aw-nav{display:flex;flex-wrap:wrap}
+  .aw-nav button{white-space:normal}
+  main{padding-top:150px!important}
+  .table-wrap{overflow-x:visible!important}
+  .table-wrap table{min-width:0!important}
+  table,thead,tbody,tr,td{display:block;width:100%}
+  thead{display:none}
+  tbody tr{border:1.5px solid #d9a62e;border-radius:12px;margin:0 0 12px;padding:8px;background:#fffdf5}
+  td{border-bottom:1px solid #f0e2b6!important;padding:8px!important;white-space:pre-wrap;overflow-wrap:anywhere}
+  td button{margin:4px 4px 4px 0}
+}

@@ -22,7 +22,7 @@
   var STATUSES = ['clean', 'dirty', 'occupied', 'maintenance'];
   var LABELS = { clean: 'Clean', dirty: 'Dirty', occupied: 'Occupied', maintenance: 'Maintenance' };
   var state = {};
-  var filter = 'all'; var occupancy = {}; function unitIndex(u) { return Number(u.key.split('-')[1] || 1); } function effectiveStatus(u) { var occ = occupancy[u.key.split('-')[0]]; var stored = (state[u.key] || {}).status || 'clean'; if (occ && unitIndex(u) <= occ.occupied && stored !== 'maintenance') return 'occupied'; return stored; } function occupantName(u) { var occ = occupancy[u.key.split('-')[0]]; if (!occ || unitIndex(u) > occ.occupied) return ''; return (occ.guestNames || [])[unitIndex(u) - 1] || ''; }
+  var filter = 'all'; var occupancy = {}; function unitIndex(u) { return Number(u.key.split('-')[1] || 1); } function effectiveStatus(u) { var occ = occupancy[u.key.split('-')[0]]; var stored = (state[u.key] || {}).status || 'clean'; if (occ && unitIndex(u) <= occ.occupied && stored !== 'maintenance') return 'occupied'; return stored; } function occupantName(u) { var occ = occupancy[u.key.split('-')[0]]; if (!occ || unitIndex(u) > occ.occupied) return ''; var assigned = (occ.bedAssignments || []).filter(function (b) { return String(b).toLowerCase().indexOf(u.label.toLowerCase()) >= 0 || String(b) === String(unitIndex(u)); }); return assigned.length ? (occ.guestNames || [])[(occ.bedAssignments || []).indexOf(assigned[0])] || assigned[0] : (occ.guestNames || [])[unitIndex(u) - 1] || ''; }
   function $(id) { return document.getElementById(id); }
   function staffKey() {
     var el = $('staff-key');
@@ -228,6 +228,7 @@
     var form = $('login-form');
     if (form) form.addEventListener('submit', function () { setTimeout(loadHousekeeping, 800); });
   }
+  window.addEventListener('hashchange', function () { var n = (location.hash || '').replace('#',''); if (MODULES.some(function (m) { return m[0] === n; })) showModule(n); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

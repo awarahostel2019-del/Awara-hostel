@@ -78,7 +78,7 @@ module.exports = async function handler(req, res) {
     await ensureSchema(database);
     const db = database;
     if (req.method === "GET") {
-      if (["guest", "birthdays", "unsubscribe"].includes(req.query.action)) return handleGuestAction(db, req, res, req.query.action); if (req.query.action === "dashboard") return handleDashboard(db, res); if (req.query.action === "report") return handleReport(db, req, res);
+      if (["guest", "birthdays", "unsubscribe"].includes(req.query.action)) return await handleGuestAction(db, req, res, req.query.action); if (req.query.action === "dashboard") return await handleDashboard(db, res); if (req.query.action === "report") return await handleReport(db, req, res);
       if (req.query.action === "id-photo") {
         const reference = String(req.query.reference || "").trim();
         if (!reference) return res.status(400).json({ error: "Booking reference is required." });
@@ -133,7 +133,7 @@ module.exports = async function handler(req, res) {
     }
     if (req.method !== "POST" && req.method !== "PATCH") return res.status(405).json({ error: "Method not allowed." });
     const body = req.body || {};
-    if (body.action === "send-promo") return handleSendPromo(db, req, res, body);
+    if (body.action === "send-promo") return await handleSendPromo(db, req, res, body);
     if (body.action === "upload-id") {
         const reference = String(body.reference || "").trim();
         const fileName = String(body.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg";

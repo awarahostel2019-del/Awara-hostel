@@ -6,7 +6,14 @@
   <title>Awara Guest Register · Staff</title>
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <link rel="icon" href="/awara-logo.jpg">
+    <link rel="icon" href="/awara-logo.jpg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#064e3b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Awara Register">
+  <link rel="apple-touch-icon" href="/awara-logo.jpg">
   <style>
     :root{--navy:#111a36;--gold:#d1ae50;--paper:#fbf8f1;--ink:#1d2741;--muted:#667085;--line:#e4e7ec;--green:#18794e;--red:#b42318}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}header{background:var(--navy);color:white;padding:16px max(18px,calc((100vw - 1100px)/2));display:flex;justify-content:space-between;align-items:center;gap:14px}header a{color:white;font-weight:700;text-decoration:none}main{width:min(100% - 28px,1100px);margin:24px auto 70px}h1,h2{color:var(--navy);font-family:Georgia,serif}h1{font-size:clamp(28px,5vw,42px);margin:0 0 6px}h2{font-size:24px;margin:0 0 12px}.lead,.muted{color:var(--muted)}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,24px);margin:18px 0;box-shadow:0 6px 22px #111a3609}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}label{display:grid;gap:5px;font-weight:650}input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cbd0da;border-radius:9px;font:inherit;color:var(--ink);background:white}button{border:0;border-radius:9px;padding:10px 15px;background:var(--navy);color:white;font:inherit;font-weight:700;cursor:pointer}button.secondary{background:#f0edf5;color:var(--navy);border:1px solid #ddd7e6}button.danger{background:#fff0ef;color:var(--red);border:1px solid #ffd0cc}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row.end{justify-content:flex-end}.wide{grid-column:1/-1}.status{min-height:24px;margin:8px 0;color:var(--green)}.status.error{color:var(--red)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:740px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted);font-weight:700}.pill{display:inline-block;border-radius:100px;padding:3px 9px;background:#eef1f7;font-size:12px;font-weight:700}.pill.confirmed{background:#e7f6ed;color:var(--green)}.pill.awaiting_staff,.pill.pending_payment{background:#fff4d6;color:#8a5600}.pill.cancelled,.pill.expired{background:#fff0ef;color:var(--red)}.hidden{display:none!important}.signin{max-width:480px;margin:40px auto}.help{font-size:13px;color:var(--muted)}.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.kpi div{background:#f5f3ed;border-radius:12px;padding:12px}.kpi strong{display:block;font-size:20px;color:var(--navy)}@media(max-width:650px){.grid,.grid.three{grid-template-columns:1fr}.kpi{grid-template-columns:1fr 1fr}header{padding:14px 18px}}
   details.inventory-settings>summary{cursor:pointer;color:var(--navy);font-family:Georgia,serif;font-size:24px;font-weight:700}details.inventory-settings>summary:hover{text-decoration:underline}details.inventory-settings>h2{margin-top:14px}.id-photo-modal{position:fixed;inset:0;background:rgba(17,26,54,.8);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.id-photo-modal[hidden]{display:none}.id-photo-box{background:white;border-radius:16px;padding:18px;max-width:min(92vw,720px);max-height:92vh;overflow:auto}.id-photo-box img{max-width:100%;height:auto;display:block;border-radius:10px}.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}.dashboard-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}.dashboard-card strong{display:block;font-size:32px;line-height:1.1;color:var(--navy)}.dashboard-card span{color:var(--muted);font-size:14px}.guest-note{grid-column:1/-1;color:var(--green);font-weight:600;margin:0}details.staff-section>summary{cursor:pointer;color:var(--navy);font-family:Georgia,serif;font-size:24px;font-weight:700}@media(max-width:560px){.dashboard-grid{grid-template-columns:repeat(2,1fr)}.dashboard-card strong{font-size:26px}}</style>
@@ -14,6 +21,21 @@
 <body>
   <header><a href="/">Awara Hostels · Guest Register</a><span id="signed-label" class="hidden">Guest register & booking desk</span></header>
   <main>
+    <section id="pwa-install" class="card hidden" aria-label="App install">
+      <h2>📱 Awara Register app install karo</h2>
+      <p class="lead">Phone ki home screen par Awara ka icon aa jayega. App full-screen khulegi, wahi login aur wahi live data chalega — Play Store/App Store ki zaroorat nahi.</p>
+      <div class="row"><button type="button" id="pwa-install-btn">App install karo</button></div>
+      <div id="pwa-ios-help" class="hidden">
+        <p><strong>iPhone par install kaise karein:</strong></p>
+        <ol>
+          <li>Safari me ye page kholo: <strong>awarahostels.com/register</strong></li>
+          <li>Neeche <strong>Share</strong> button (upar teer wala box) dabao.</li>
+          <li><strong>Add to Home Screen</strong> chuno, phir <strong>Add</strong> dabao.</li>
+          <li>Home screen par <strong>Awara Register</strong> icon aa jayega — usi se app kholo.</li>
+        </ol>
+        <p class="help">Android par: upar wala "App install karo" button dabao, ya Chrome menu (⋮) me "Install app" / "Add to Home screen" chuno.</p>
+      </div>
+    </section>
     <section id="signin" class="card signin">
       <h1>Staff booking desk</h1>
       <p class="lead">Update the website’s sellable inventory and record reservations already received on OTAs, by phone or in person.</p>
@@ -123,6 +145,7 @@
     </div>
   </main>
   <div id="id-photo-modal" class="id-photo-modal" hidden><div class="id-photo-box"><h2>Guest ID photo</h2><p id="id-photo-meta" class="help"></p><img id="id-photo-img" alt="Guest ID photo"><div class="row" style="margin-top:12px"><button id="id-photo-reupload" type="button">Upload a new photo</button><button id="id-photo-close" type="button" class="secondary">Close</button></div></div></div>
-  <script src="/staff.js" defer></script><script src="/staff-ui.js?v=20261223e" defer></script>
+  <script src="/staff.js" defer></script>
+  <script src="/pwa.js" defer></script><script src="/staff-ui.js?v=20261223e" defer></script>
 </body>
 </html>

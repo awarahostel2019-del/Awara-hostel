@@ -13,20 +13,20 @@
   function addUnits(prefix, label, type, count) {
     for (var i = 1; i <= count; i++) UNITS.push({ key: prefix + '-' + i, label: count > 1 ? label + ' ' + i : label, type: type });
   }
-  addUnits('hall', 'Hall Bed', 'Dormitory hall', 4);
-  addUnits('fourBed', '4-Bed Dorm', 'Dormitory', 1);
-  addUnits('eightBed', '8-Bed Dorm Bed', 'Dormitory', 8);
-  addUnits('cooler', 'Cooler Room', 'Private room', 1);
-  addUnits('ac', 'AC Room', 'Private room', 1);
-  addUnits('twoBhk', '2 BHK Flat', 'Private flat', 1);
+  addUnits('hall', 'Hall Bed', 'Hall Dormitory', 4);
+  addUnits('fourBed', 'Family Dormitory (Full)', 'Family dormitory', 1);
+  addUnits('eightBed', '8-Bed Dorm Bed', '8-Bed Mixed Dormitory', 8);
+  addUnits('cooler', '1BHK Cooler Room', 'Private room', 1);
+  addUnits('ac', '1BHK AC Room', 'Private room', 1);
+  addUnits('twoBhk', '2BHK Entire Room', 'Private flat', 1);
   var STATUSES = ['clean', 'dirty', 'occupied', 'maintenance'];
   var LABELS = { clean: 'Clean', dirty: 'Dirty', occupied: 'Occupied', maintenance: 'Maintenance' };
   var state = {};
   var filter = 'all';
   function $(id) { return document.getElementById(id); }
-  function password() {
-    var el = $('password');
-    return (el && el.value.trim()) || sessionStorage.getItem('awaraAdminPassword') || '';
+  function staffKey() {
+    var el = $('staff-key');
+    return sessionStorage.getItem('awara_staff_key') || (el && el.value.trim()) || '';
   }
   function closestCard(el) { return el ? el.closest('section,details,.card') : null; }
   function tag(el, moduleName) { if (el) el.setAttribute('data-module', moduleName); }
@@ -51,22 +51,20 @@
     });
   }
   function assignModules() {
-    tag(closestCard($('dashHeading')), 'dashboard');
-    tag(closestCard($('password')), 'all');
-    tag(closestCard($('guestDetails')), 'guests');
-    tag(closestCard($('reportSummary')), 'reports');
-    tag(closestCard($('inventoryBody')), 'rooms');
-    tag(closestCard($('manualForm')), 'bookings');
-    tag(closestCard($('rows')), 'bookings');
-    ['guestDetails', 'reportSummary', 'inventoryBody'].forEach(function (id) {
-      var d = closestCard($(id));
-      if (d && d.tagName === 'DETAILS') d.open = true;
+    tag(document.querySelector('section[aria-label="Today at Awara"]'), 'dashboard');
+    tag(closestCard($('range-form')), 'bookings');
+    tag($('guests-section'), 'guests');
+    tag($('reports-section'), 'reports');
+    tag(document.querySelector('details.inventory-settings'), 'rooms');
+    tag(closestCard($('manual-form')), 'bookings');
+    tag(closestCard($('booking-rows')), 'bookings');
+    [$('guests-section'), $('reports-section'), document.querySelector('details.inventory-settings')].forEach(function (d) {
+      if (d) d.open = true;
     });
   }
   function showModule(name) {
     document.querySelectorAll('[data-module]').forEach(function (el) {
-      var m = el.getAttribute('data-module');
-      el.hidden = !(m === 'all' || m === name);
+      el.hidden = el.getAttribute('data-module') !== name;
     });
     document.querySelectorAll('[data-nav]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-nav') === name);
@@ -85,9 +83,10 @@
       '<p class="muted">Mark every bed and room Clean, Dirty, Occupied or Maintenance. Status saves for all staff as soon as you change it; add a note for repairs or cleaning tasks.</p>' +
       '<div class="hk-counts" id="hkCounts"></div><div class="hk-grid" id="hkGrid"></div>' +
       '<p id="hkMessage" role="status"></p>';
-    var inventory = closestCard($('inventoryBody'));
+    var inventory = document.querySelector('details.inventory-settings');
+    var desk = $('desk');
     if (inventory && inventory.parentNode) inventory.parentNode.insertBefore(section, inventory);
-    else document.querySelector('main').appendChild(section);
+    else if (desk) desk.appendChild(section);
     $('hkRefresh').addEventListener('click', loadHousekeeping);
     $('hkCounts').addEventListener('click', function (e) {
       var chip = e.target.closest('[data-filter]');
@@ -129,9 +128,9 @@
   }
   function localSave() { localStorage.setItem('awaraHousekeeping', JSON.stringify(state)); }
   function loadHousekeeping() {
-    var pw = password();
-    if (!pw) { localLoad(); renderHousekeeping(); $('hkMessage').textContent = 'Enter the staff password above to load and save housekeeping status for all staff.'; return; }
-    fetch('/api/housekeeping', { headers: { 'x-admin-password': pw } })
+    var key = staffKey();
+    if (!key) { localLoad(); renderHousekeeping(); $('hkMessage').textContent = 'Sign in with the staff key to load and save housekeeping status for all staff.'; return; }
+    fetch('/api/housekeeping', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
       .then(function (data) {
         state = {};
@@ -146,11 +145,11 @@
     var note = card.querySelector('input').value.trim();
     state[key] = { status: status, note: note, updated_at: new Date().toISOString() };
     localSave(); renderHousekeeping();
-    var pw = password();
-    if (!pw) { $('hkMessage').textContent = 'Saved on this device. Enter the staff password to share it with all staff.'; return; }
+    var auth = staffKey();
+    if (!auth) { $('hkMessage').textContent = 'Saved on this device. Sign in with the staff key to share it with all staff.'; return; }
     fetch('/api/housekeeping', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-password': pw },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth },
       body: JSON.stringify({ unit_key: key, status: status, note: note })
     }).then(function (r) { if (!r.ok) throw new Error('save'); return r.json(); })
       .then(function () { $('hkMessage').textContent = 'Saved — visible to all staff.'; })
@@ -165,10 +164,8 @@
     var start = (location.hash || '').replace('#', '');
     showModule(MODULES.some(function (m) { return m[0] === start; }) ? start : 'dashboard');
     loadHousekeeping();
-    var pw = $('password');
-    if (pw) pw.addEventListener('change', loadHousekeeping);
-    var loadBtn = $('load');
-    if (loadBtn) loadBtn.addEventListener('click', function () { setTimeout(loadHousekeeping, 400); });
+    var form = $('login-form');
+    if (form) form.addEventListener('submit', function () { setTimeout(loadHousekeeping, 800); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

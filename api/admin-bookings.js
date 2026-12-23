@@ -6,7 +6,7 @@ const { buildReceiptPdf, sendPaymentReceiptEmail, sendGuestEmail } = require("..
 const { normalizePhone, validDob, publicGuest, findGuest, upsertGuest, unsubscribeToken, validUnsubscribeToken, siteOrigin } = require("../lib/guest-profiles");
 
 const TYPES = new Set(Object.keys(MAX_CAPACITY));
-const SOURCES = new Set(["offline", "booking.com", "makemytrip", "goibibo", "agoda", "hostelworld", "other"]); const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]);
+const SOURCES = new Set(["offline", "whatsapp", "booking.com", "makemytrip", "goibibo", "agoda", "hostelworld", "other"]); const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]);
 const PAYMENT_METHODS = new Set(["cash", "card", "upi", "ota", "other"]);
 const ID_TYPES = new Set(["Aadhaar card", "Driving licence", "Voter ID card", "Passport", "Other government photo ID"]);
 

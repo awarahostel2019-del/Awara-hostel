@@ -14,6 +14,31 @@
       "source": "/admin-payments.html",
       "destination": "/staff.html",
       "permanent": false
+    },
+    {
+      "source": "/register/",
+      "destination": "/register",
+      "permanent": false
+    },
+    {
+      "source": "/Register",
+      "destination": "/register",
+      "permanent": false
+    },
+    {
+      "source": "/REGISTER",
+      "destination": "/register",
+      "permanent": false
+    },
+    {
+      "source": "/app",
+      "destination": "/register",
+      "permanent": false
+    },
+    {
+      "source": "/app/",
+      "destination": "/register",
+      "permanent": false
     }
   ],
   "rewrites": [

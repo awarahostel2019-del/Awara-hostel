@@ -111,3 +111,4 @@ tr,td{height:auto!important;min-height:0!important}
 td{padding:9px 12px!important;line-height:1.45;vertical-align:middle!important}
 .booking-row,.booking-card{min-height:0!important;height:auto!important}
 @media(max-width:860px){main{padding:128px 12px 36px!important}.aw-sidebar{background:#fbfcfd!important}.aw-topbar{display:none!important}.dashboard-grid,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.dashboard-card{padding:14px!important}.dashboard-card strong{font-size:24px!important}.hk-grid{grid-template-columns:1fr!important}.table-wrap table{min-width:820px}.aw-global-search{width:100%}}
+.aw-brand b{color:#101828!important}.aw-date{margin-left:0!important;color:#667085!important}

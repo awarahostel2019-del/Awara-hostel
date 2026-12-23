@@ -62,3 +62,24 @@ tr:hover td{background:#fbfcfe}
 .hk-maintenance{border-left-color:#f04438}.hk-maintenance select{background:#fef3f2!important;color:#b42318!important}
 #hkMessage{font-size:13.5px;color:var(--aw-muted);margin:8px 0 0}
 @media(max-width:860px){main{padding:150px 14px 40px!important}.aw-sidebar{inset:0 0 auto 0;width:auto;height:auto;flex-direction:row;align-items:center;padding:10px 12px;overflow-x:auto}.aw-brand{border:0;margin:0;padding:0 10px 0 0}.aw-brand span,.aw-side-foot,.aw-topbar{display:none}.aw-nav{display:flex;gap:4px}.aw-nav button{white-space:nowrap;width:auto;padding:9px 11px}}
+
+/* Actual staff.html structure: dashboard cards, sign-in, legacy header */
+body>header{display:none!important}
+section[aria-label="Today at Awara"]>h2{color:var(--aw-navy)!important;font-size:22px!important;text-shadow:none!important;margin:0 0 16px!important}
+section[aria-label="Today at Awara"]>h2:after{display:none!important}
+.dashboard-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important;gap:14px!important}
+.dashboard-card{background:#fff!important;color:var(--aw-ink)!important;border:1px solid var(--aw-line)!important;border-top:4px solid var(--aw-blue)!important;border-radius:12px!important;padding:18px!important;box-shadow:0 1px 3px rgba(16,24,40,.06)!important}
+.dashboard-card:nth-child(2){border-top-color:#12b76a!important}.dashboard-card:nth-child(3){border-top-color:#f79009!important}.dashboard-card:nth-child(4){border-top-color:#7a5af8!important}.dashboard-card:nth-child(5){border-top-color:#ee46bc!important}.dashboard-card:nth-child(6){border-top-color:#06aed4!important}.dashboard-card:nth-child(7){border-top-color:#f04438!important}.dashboard-card:nth-child(8){border-top-color:#6172f3!important}
+.dashboard-card strong{color:var(--aw-navy)!important;font-size:30px!important;text-shadow:none!important}
+.dashboard-card span{color:var(--aw-muted)!important;font-size:13px!important;font-weight:600}
+.kpi{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important;gap:12px!important}
+.kpi>div{background:#f8fafc!important;border:1px solid var(--aw-line)!important;border-radius:12px!important;padding:14px!important;color:var(--aw-muted)}
+.kpi strong{color:var(--aw-navy)!important;font-size:24px!important;display:block}
+details.staff-section>summary,details.inventory-settings>summary{font-family:inherit!important;font-size:18px!important;color:var(--aw-navy)!important}
+.signin{max-width:460px!important;margin:48px auto!important}
+.lead,.help{color:var(--aw-muted)!important}
+.pill.confirmed{background:#ecfdf3!important;color:#067647!important}.pill.awaiting_staff,.pill.pending_payment{background:#fffaeb!important;color:#b54708!important}.pill.cancelled,.pill.expired{background:#fef3f2!important;color:#b42318!important}
+button.danger{background:#fff!important;color:var(--aw-red)!important;border-color:#fecdca!important}
+
+.aw-topbar{display:flex!important}
+@media(max-width:860px){.aw-topbar{display:none!important}}

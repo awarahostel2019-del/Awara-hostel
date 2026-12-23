@@ -8,6 +8,7 @@ Disallow: /api/admin-bookings
 Disallow: /api/bookings
 Disallow: /api/inventory
 Disallow: /register
+Disallow: /offline.html
 Disallow: /api/cron-birthdays
 Disallow: /api/payu
 Content-Signal: search=yes, ai-train=no

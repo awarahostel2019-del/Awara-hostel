@@ -130,7 +130,7 @@
   function loadHousekeeping() {
     var key = staffKey();
     if (!key) { localLoad(); renderHousekeeping(); $('hkMessage').textContent = 'Sign in with the staff key to load and save housekeeping status for all staff.'; return; }
-    fetch('/api/housekeeping', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
+    fetch('/api/admin-bookings?action=housekeeping', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
       .then(function (data) {
         state = {};
@@ -147,10 +147,10 @@
     localSave(); renderHousekeeping();
     var auth = staffKey();
     if (!auth) { $('hkMessage').textContent = 'Saved on this device. Sign in with the staff key to share it with all staff.'; return; }
-    fetch('/api/housekeeping', {
+    fetch('/api/admin-bookings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth },
-      body: JSON.stringify({ unit_key: key, status: status, note: note })
+      body: JSON.stringify({ action: 'set-housekeeping', unit_key: key, status: status, note: note })
     }).then(function (r) { if (!r.ok) throw new Error('save'); return r.json(); })
       .then(function () { $('hkMessage').textContent = 'Saved — visible to all staff.'; })
       .catch(function () { $('hkMessage').textContent = 'Saved on this device; server save failed, please retry.'; });

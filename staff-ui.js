@@ -22,7 +22,7 @@
   var STATUSES = ['clean', 'dirty', 'occupied', 'maintenance'];
   var LABELS = { clean: 'Clean', dirty: 'Dirty', occupied: 'Occupied', maintenance: 'Maintenance' };
   var state = {};
-  var filter = 'all';
+  var filter = 'all'; var occupancy = {}; function unitIndex(u) { return Number(u.key.split('-')[1] || 1); } function effectiveStatus(u) { var occ = occupancy[u.key.split('-')[0]]; var stored = (state[u.key] || {}).status || 'clean'; if (occ && unitIndex(u) <= occ.occupied && stored !== 'maintenance') return 'occupied'; return stored; } function occupantName(u) { var occ = occupancy[u.key.split('-')[0]]; if (!occ || unitIndex(u) > occ.occupied) return ''; return (occ.guestNames || [])[unitIndex(u) - 1] || ''; }
   function $(id) { return document.getElementById(id); }
   function staffKey() {
     var el = $('staff-key');
@@ -60,6 +60,67 @@
     tag(closestCard($('booking-rows')), 'bookings');
     [$('guests-section'), $('reports-section'), document.querySelector('details.inventory-settings')].forEach(function (d) {
       if (d) d.open = true;
+
+/* Guest list/search (from bookings via the API) + top-bar search. */
+(function () {
+  'use strict';
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function key() { var el = document.getElementById('staff-key'); return sessionStorage.getItem('awara_staff_key') || (el && el.value.trim()) || ''; }
+  var timer = null;
+  function loadGuests(q) {
+    var box = document.getElementById('guest-list');
+    if (!box) return;
+    if (!key()) { box.innerHTML = '<p class="help">Sign in with the staff key to load guests.</p>'; return; }
+    box.innerHTML = '<p class="help">Loading guests…</p>';
+    fetch('/api/admin-bookings?action=guests&q=' + encodeURIComponent(q || ''), { headers: { Authorization: 'Bearer ' + key() }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
+      .then(function (data) {
+        var total = document.getElementById('guests-total');
+        if (total) total.textContent = data.totalGuests;
+        if (!data.guests || !data.guests.length) { box.innerHTML = '<p class="help">No guests found.</p>'; return; }
+        box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Guest</th><th>Phone</th><th>Email</th><th>Stays</th><th>Last check-out</th><th>Total spent</th></tr></thead><tbody>' +
+          data.guests.map(function (g) {
+            return '<tr><td>' + esc(g.name || 'Guest') + '</td><td>' + esc(g.phone) + '</td><td>' + esc(g.email || '—') + '</td><td>' + esc(g.totalStays) + '</td><td>' + esc(g.lastCheckOut ? String(g.lastCheckOut).slice(0, 10) : '—') + '</td><td>₹' + Number(g.totalSpent || 0).toLocaleString('en-IN') + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      })
+      .catch(function () { box.innerHTML = '<p class="help">Could not load guests. Check the staff key and try again.</p>'; });
+  }
+  function build() {
+    var section = document.getElementById('guests-section');
+    if (section && !document.getElementById('guest-list')) {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = '<h3>All guests</h3><label class="guest-search-label">Search guests<input id="guest-search" type="search" placeholder="Name, phone or email" autocomplete="off"></label><div id="guest-list"><p class="help">Open Guests after signing in to load the list.</p></div>';
+      var birthdayHead = section.querySelector('h3');
+      if (birthdayHead) section.insertBefore(wrap, birthdayHead); else section.appendChild(wrap);
+      document.getElementById('guest-search').addEventListener('input', function (e) {
+        clearTimeout(timer); timer = setTimeout(function () { loadGuests(e.target.value.trim()); }, 300);
+      });
+    }
+    var top = document.querySelector('.aw-topbar');
+    if (top && !document.getElementById('awGlobalSearch')) {
+      var input = document.createElement('input');
+      input.id = 'awGlobalSearch'; input.type = 'search'; input.className = 'aw-global-search';
+      input.placeholder = 'Search guests by name or phone…'; input.setAttribute('aria-label', 'Search guests');
+      top.appendChild(input);
+      input.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        var nav = document.querySelector('[data-nav="guests"]');
+        if (nav) nav.click();
+        var gs = document.getElementById('guest-search');
+        if (gs) gs.value = input.value;
+        loadGuests(input.value.trim());
+      });
+    }
+    return !!(document.getElementById('guest-list') && document.getElementById('awGlobalSearch'));
+  }
+  var tries = 0;
+  var poll = setInterval(function () { if (build() || ++tries > 40) clearInterval(poll); }, 250);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-nav="guests"]')) setTimeout(function () { var gs = document.getElementById('guest-search'); loadGuests(gs ? gs.value.trim() : ''); }, 50);
+  });
+  var form = document.getElementById('login-form');
+  if (form) form.addEventListener('submit', function () { setTimeout(function () { loadGuests(''); }, 900); });
+})();
     });
   }
   function showModule(name) {
@@ -99,7 +160,7 @@
   }
   function counts() {
     var c = { clean: 0, dirty: 0, occupied: 0, maintenance: 0 };
-    UNITS.forEach(function (u) { c[(state[u.key] || {}).status || 'clean']++; });
+    UNITS.forEach(function (u) { c[effectiveStatus(u)]++; });
     return c;
   }
   function renderHousekeeping() {
@@ -109,15 +170,15 @@
         return '<button type="button" class="hk-chip" data-filter="' + s + '">' + LABELS[s] + ' ' + c[s] + '</button>';
       }).join('');
     $('hkGrid').innerHTML = UNITS.filter(function (u) {
-      return filter === 'all' || ((state[u.key] || {}).status || 'clean') === filter;
+      return filter === 'all' || effectiveStatus(u) === filter;
     }).map(function (u) {
-      var s = state[u.key] || { status: 'clean', note: '' };
+      var s = state[u.key] || { status: 'clean', note: '' }; s = { status: effectiveStatus(u), note: s.note, updated_at: s.updated_at }; var occupant = occupantName(u);
       var options = STATUSES.map(function (st) {
         return '<option value="' + st + '"' + (st === s.status ? ' selected' : '') + '>' + LABELS[st] + '</option>';
       }).join('');
       var when = s.updated_at ? 'Updated ' + new Date(s.updated_at).toLocaleString('en-IN') : 'Not marked yet';
       return '<article class="hk-card hk-' + s.status + '" data-unit="' + u.key + '"><h3>' + u.label + '</h3>' +
-        '<div class="hk-type">' + u.type + '</div>' +
+        '<div class="hk-type">' + u.type + (occupant ? ' · ' + occupant.replace(/</g, '&lt;') : '') + '</div>' +
         '<select aria-label="Housekeeping status for ' + u.label + '">' + options + '</select>' +
         '<input aria-label="Housekeeping note for ' + u.label + '" placeholder="Note (e.g. tap leaking)" maxlength="200" value="' + String(s.note || '').replace(/"/g, '&quot;') + '">' +
         '<div class="hk-when">' + when + '</div></article>';
@@ -134,7 +195,7 @@
       .then(function (r) { if (!r.ok) throw new Error('load'); return r.json(); })
       .then(function (data) {
         state = {};
-        (data.units || []).forEach(function (u) { state[u.unit_key] = u; });
+        (data.units || []).forEach(function (u) { state[u.unit_key] = u; }); occupancy = data.occupancy || {};
         localSave(); renderHousekeeping();
         $('hkMessage').textContent = 'Housekeeping status loaded.';
       })

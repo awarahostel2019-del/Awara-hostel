@@ -62,7 +62,7 @@ async function handleReport(db, req, res) {
   const capacityPerDay = Object.values(MAX_CAPACITY).reduce((sum, value) => sum + Number(value), 0); const occupancyPercent = Math.min(100, Math.round((Number(totals.rows[0].occupied_units) / (capacityPerDay * days)) * 1000) / 10);
   return res.status(200).json({ ok: true, period, date: anchor, startDate: new Date(start).toISOString().slice(0, 10), endDate: new Date(end).toISOString().slice(0, 10), totalBookings: totals.rows[0].bookings, totalGuests: totals.rows[0].guests, occupancyPercent, totalRevenue: money.rows[0].revenue, advanceReceived: money.rows[0].advance, balanceDue: balance.rows[0].balance, cancellations: totals.rows[0].cancellations, bookingsBySource: bySource, revenueByRoomType });
 }
-module.exports = async function handler(req, res) {
+/* Housekeeping: Clean/Dirty/Occupied/Maintenance per room/bed. Kept in this    existing function so no extra serverless function is needed. */ async function handleHousekeeping(db, res, body) {   await db.query("CREATE TABLE IF NOT EXISTS awara_housekeeping (unit_key text PRIMARY KEY, status text NOT NULL DEFAULT 'clean' CHECK (status IN ('clean','dirty','occupied','maintenance')), note text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now())");   if (!body) { const r = await db.query("SELECT unit_key, status, note, updated_at FROM awara_housekeeping ORDER BY unit_key"); return res.status(200).json({ ok: true, units: r.rows }); }   const unitKey = String(body.unit_key || ""); const status = String(body.status || ""); const note = String(body.note || "").slice(0, 200);   if (!/^(hall|fourBed|eightBed|cooler|ac|twoBhk)-[0-9]{1,2}$/.test(unitKey) || !["clean","dirty","occupied","maintenance"].includes(status)) return res.status(400).json({ error: "Choose a valid room/bed and status." });   const r = await db.query("INSERT INTO awara_housekeeping (unit_key,status,note,updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (unit_key) DO UPDATE SET status=EXCLUDED.status, note=EXCLUDED.note, updated_at=now() RETURNING unit_key,status,note,updated_at", [unitKey, status, note]);   return res.status(200).json({ ok: true, unit: r.rows[0] }); } module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.method === "OPTIONS") {
@@ -78,7 +78,7 @@ module.exports = async function handler(req, res) {
     await ensureSchema(database);
     const db = database;
     if (req.method === "GET") {
-      if (["guest", "birthdays", "unsubscribe"].includes(req.query.action)) return await handleGuestAction(db, req, res, req.query.action); if (req.query.action === "dashboard") return await handleDashboard(db, res); if (req.query.action === "report") return await handleReport(db, req, res);
+      if (["guest", "birthdays", "unsubscribe"].includes(req.query.action)) return await handleGuestAction(db, req, res, req.query.action); if (req.query.action === "housekeeping") return await handleHousekeeping(db, res, null); if (req.query.action === "dashboard") return await handleDashboard(db, res); if (req.query.action === "report") return await handleReport(db, req, res);
       if (req.query.action === "id-photo") {
         const reference = String(req.query.reference || "").trim();
         if (!reference) return res.status(400).json({ error: "Booking reference is required." });
@@ -133,7 +133,7 @@ module.exports = async function handler(req, res) {
     }
     if (req.method !== "POST" && req.method !== "PATCH") return res.status(405).json({ error: "Method not allowed." });
     const body = req.body || {};
-    if (body.action === "send-promo") return await handleSendPromo(db, req, res, body);
+    if (body.action === "set-housekeeping") return await handleHousekeeping(db, res, body); if (body.action === "send-promo") return await handleSendPromo(db, req, res, body);
     if (body.action === "upload-id") {
         const reference = String(body.reference || "").trim();
         const fileName = String(body.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg";

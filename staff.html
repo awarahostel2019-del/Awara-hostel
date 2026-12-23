@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Awara staff booking desk</title>
+  <title>Awara Guest Register · Staff</title>
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
   <style>
@@ -11,7 +11,7 @@
   details.inventory-settings>summary{cursor:pointer;color:var(--navy);font-family:Georgia,serif;font-size:24px;font-weight:700}details.inventory-settings>summary:hover{text-decoration:underline}details.inventory-settings>h2{margin-top:14px}.id-photo-modal{position:fixed;inset:0;background:rgba(17,26,54,.8);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}.id-photo-modal[hidden]{display:none}.id-photo-box{background:white;border-radius:16px;padding:18px;max-width:min(92vw,720px);max-height:92vh;overflow:auto}.id-photo-box img{max-width:100%;height:auto;display:block;border-radius:10px}.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}.dashboard-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}.dashboard-card strong{display:block;font-size:32px;line-height:1.1;color:var(--navy)}.dashboard-card span{color:var(--muted);font-size:14px}.guest-note{grid-column:1/-1;color:var(--green);font-weight:600;margin:0}details.staff-section>summary{cursor:pointer;color:var(--navy);font-family:Georgia,serif;font-size:24px;font-weight:700}@media(max-width:560px){.dashboard-grid{grid-template-columns:repeat(2,1fr)}.dashboard-card strong{font-size:26px}}</style>
 </head>
 <body>
-  <header><a href="/">Awara Hostels · Staff</a><span id="signed-label" class="hidden">Staff booking desk</span></header>
+  <header><a href="/">Awara Hostels · Guest Register</a><span id="signed-label" class="hidden">Guest register & booking desk</span></header>
   <main>
     <section id="signin" class="card signin">
       <h1>Staff booking desk</h1>
@@ -56,7 +56,7 @@
         <h2>Record an OTA or offline booking</h2>
         <p class="help">Add each Booking.com, MakeMyTrip, Goibibo, Agoda, Hostelworld, phone or walk-in reservation here. Choose how payment was received (or mark it as not collected); it will reduce the website’s availability for the same dates.</p>
         <form id="manual-form" class="grid three">
-          <label>Source<select id="source"><option value="booking.com">Booking.com</option><option value="makemytrip">MakeMyTrip</option><option value="goibibo">Goibibo</option><option value="agoda">Agoda</option><option value="hostelworld">Hostelworld</option><option value="offline">Phone / walk-in</option><option value="other">Other</option></select></label>
+          <label>Source<select id="source"><option value="booking.com">Booking.com</option><option value="makemytrip">MakeMyTrip</option><option value="goibibo">Goibibo</option><option value="agoda">Agoda</option><option value="hostelworld">Hostelworld</option><option value="offline">Phone / walk-in</option><option value="whatsapp">WhatsApp</option><option value="other">Other</option></select></label>
           <label>Payment mode<select id="manual-payment-mode" required><option value="">Choose payment mode</option><option value="cash">Cash</option><option value="card">Card</option><option value="upi">UPI</option><option value="ota">Collected through OTA</option><option value="pending">Not collected yet</option></select></label>
           <label>Accommodation<select id="manual-type"><option value="hall">Hall Dormitory</option><option value="fourBed">Family Dormitory (Full)</option><option value="eightBed">8-Bed Mixed Dormitory</option><option value="cooler">1BHK Cooler Room</option><option value="ac">1BHK AC Room</option><option value="twoBhk">2BHK Entire Room</option></select></label>
           <label>Check-in<input id="manual-in" type="date" required></label>

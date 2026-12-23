@@ -60,6 +60,9 @@ tr:hover td{background:#fbfcfe}
 .hk-dirty{border-left-color:#f79009}.hk-dirty select{background:#fffaeb!important;color:#b54708!important}
 .hk-occupied{border-left-color:#2e90fa}.hk-occupied select{background:#eff8ff!important;color:#175cd3!important}
 .hk-maintenance{border-left-color:#f04438}.hk-maintenance select{background:#fef3f2!important;color:#b42318!important}
+
+.aw-nav button,.aw-topbar,button{box-shadow:none!important}
+h1,h2,h3,summary{font-family:'Segoe UI',Roboto,Arial,system-ui,sans-serif!important}
 #hkMessage{font-size:13.5px;color:var(--aw-muted);margin:8px 0 0}
 @media(max-width:860px){main{padding:150px 14px 40px!important}.aw-sidebar{inset:0 0 auto 0;width:auto;height:auto;flex-direction:row;align-items:center;padding:10px 12px;overflow-x:auto}.aw-brand{border:0;margin:0;padding:0 10px 0 0}.aw-brand span,.aw-side-foot,.aw-topbar{display:none}.aw-nav{display:flex;gap:4px}.aw-nav button{white-space:nowrap;width:auto;padding:9px 11px}}
 

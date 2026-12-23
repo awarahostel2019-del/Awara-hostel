@@ -86,3 +86,28 @@ button.danger{background:#fff!important;color:var(--aw-red)!important;border-col
 
 .aw-topbar{display:flex!important}
 @media(max-width:860px){.aw-topbar{display:none!important}}
+
+/* Zoho-style pass: light sidebar, single blue accent, full-width content. */
+body{font-family:'Segoe UI',Roboto,Arial,system-ui,sans-serif!important;color:#1d2939;background:#f8fafc}
+h1{font-size:24px!important;font-weight:700!important;color:#101828!important}h2{font-size:19px!important;font-weight:700!important;color:#101828!important}h3{font-size:15.5px!important;font-weight:650!important;color:#1d2939!important}
+.aw-sidebar{background:#fbfcfd!important;border-right:1px solid #e4e7ec!important;color:#344054!important}
+.aw-brand,.aw-brand strong{color:#101828!important}.aw-brand span,.aw-side-foot{color:#667085!important}
+.aw-nav button{background:transparent!important;color:#344054!important;border-radius:8px!important;font-weight:550}
+.aw-nav button:hover{background:#f2f4f7!important;color:#101828!important}
+.aw-nav button.active{background:#eff8ff!important;color:#175cd3!important;box-shadow:inset 3px 0 0 #2e90fa!important}
+.aw-topbar{background:#fff!important;border-bottom:1px solid #e4e7ec!important;gap:14px;align-items:center}
+.aw-topbar-title{font-size:16px;font-weight:700;color:#101828}
+.aw-global-search{margin-left:auto;width:min(380px,42vw);padding:9px 12px;background:#f8fafc}
+.guest-search-label{display:block;max-width:420px;margin:10px 0 14px}.guest-search-label input{display:block;width:100%;margin-top:6px;padding:9px 12px}
+main{max-width:none!important;width:auto!important;margin:0!important;padding:84px 28px 48px 260px!important;box-sizing:border-box}
+main section,main details.staff-section{max-width:none!important;width:100%;box-sizing:border-box}
+.stat,.dashboard-card{border-top:3px solid #2e90fa!important}
+.stat:nth-child(n),.dashboard-card:nth-child(n){border-top-color:#2e90fa!important}
+.card,section,.hk-card{box-shadow:0 1px 2px rgba(16,24,40,.05)!important}
+.table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch;max-width:100%}
+.table-wrap table{min-width:920px}
+table{width:100%}
+tr,td{height:auto!important;min-height:0!important}
+td{padding:9px 12px!important;line-height:1.45;vertical-align:middle!important}
+.booking-row,.booking-card{min-height:0!important;height:auto!important}
+@media(max-width:860px){main{padding:128px 12px 36px!important}.aw-sidebar{background:#fbfcfd!important}.aw-topbar{display:none!important}.dashboard-grid,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.dashboard-card{padding:14px!important}.dashboard-card strong{font-size:24px!important}.hk-grid{grid-template-columns:1fr!important}.table-wrap table{min-width:820px}.aw-global-search{width:100%}}

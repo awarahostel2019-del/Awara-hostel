@@ -52,6 +52,9 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed." });
   }
   const body = req.body || {};
+  if (String(body.website || "").trim()) return res.status(400).json({ error: "Booking could not be accepted. Please message us on WhatsApp." });
+  const startedAt = Number(body.startedAt || 0);
+  if (startedAt && Date.now() - startedAt < 2000) return res.status(400).json({ error: "Please take a moment to check your details, then try again." });
   const room = ROOMS[String(body.stayType || "")];
   if (!room) return res.status(400).json({ error: "Choose a valid room type." });
   const checkIn = clean(body.checkIn, 10);
@@ -101,9 +104,17 @@ module.exports = async function handler(req, res) {
   try {
     db = getPool();
     await ensureSchema(db);
+    const ip = String((req.headers["x-forwarded-for"] || "").split(",")[0] || "unknown").trim();
+    const ipHash = crypto.createHash("sha256").update(ip).digest("hex").slice(0, 32);
+    const contactHash = crypto.createHash("sha256").update(guestEmail + "|" + phone.replace(/\D/g, "")).digest("hex").slice(0, 32);
+    const recent = await db.query("SELECT COUNT(*)::int AS c FROM awara_booking_attempts WHERE (ip_hash=$1 OR contact_hash=$2) AND created_at > now() - interval '1 hour'", [ipHash, contactHash]);
+    if (recent.rows[0].c >= 5) return res.status(429).json({ error: "Too many booking requests in the last hour. Please message us on WhatsApp (+91 89330 13188)." });
+    const dupe = await db.query("SELECT reference FROM awara_bookings WHERE guest_email=$1 AND stay_type=$2 AND check_in=$3::date AND check_out=$4::date AND status IN ('awaiting_staff','pending_payment') AND (expires_at IS NULL OR expires_at>now()) LIMIT 1", [guestEmail, body.stayType, checkIn, checkOut]);
+    if (dupe.rows.length) return res.status(409).json({ error: "A booking request for these dates is already with us (" + dupe.rows[0].reference + "). Please wait for our reply or message us on WhatsApp." });
+    await db.query("INSERT INTO awara_booking_attempts(ip_hash,contact_hash) VALUES($1,$2)", [ipHash, contactHash]);
     client = await db.connect();
     await client.query("BEGIN");
-    for (const day of days) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${day}:${room.kind === "beds" ? body.stayType : "private_rooms"}`]);
+    for (const day of days) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${day}:${["cooler","ac","twoBhk"].includes(body.stayType) ? "private_rooms" : body.stayType}`]);
     const availability = await availabilityForDays(client, days, body.stayType);
     for (const available of availability) {
       if (available.remaining < quantity) throw Object.assign(new Error("Those dates are no longer available. Choose fewer beds or different dates."), { publicStatus: 409 });

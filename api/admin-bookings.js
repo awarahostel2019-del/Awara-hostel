@@ -3,12 +3,27 @@ const { availabilityForDay, availabilityForDays, DEFAULT_CAPACITY, MAX_CAPACITY,
 const { getAdminKey, signQuote } = require("../lib/paypal");
 const { getUsdInrRate, toUsd } = require("../lib/fx");
 const { buildReceiptPdf, sendPaymentReceiptEmail, sendGuestEmail } = require("../lib/booking-receipt");
-const { normalizePhone, validDob, publicGuest, findGuest, upsertGuest, unsubscribeToken, validUnsubscribeToken, siteOrigin } = require("../lib/guest-profiles");
+const { normalizePhone, validDob, publicGuest, findGuest, upsertGuest, unsubscribeToken, validUnsubscribeToken, siteOrigin, validIndianPhone, validPhone } = require("../lib/guest-profiles");
 
 const TYPES = new Set(Object.keys(MAX_CAPACITY));
 const SOURCES = new Set(["offline", "whatsapp", "booking.com", "makemytrip", "goibibo", "agoda", "hostelworld", "other"]); const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]);
 const PAYMENT_METHODS = new Set(["cash", "card", "upi", "ota", "other"]);
 const ID_TYPES = new Set(["Aadhaar card", "Driving licence", "Voter ID card", "Passport", "Other government photo ID"]);
+function keyMatches(received, expected) { if (!expected) return false; const a = Buffer.from(String(received || "")); const b = Buffer.from(String(expected)); return a.length === b.length && crypto.timingSafeEqual(a, b); }
+function authRole(req) {
+  const received = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const ownerKey = process.env.AWARA_OWNER_KEY || "";
+  if (ownerKey && keyMatches(received, ownerKey)) return "owner";
+  let staffOk = false;
+  try { staffOk = getAdminKey(req); } catch { staffOk = false; }
+  if (staffOk) return ownerKey ? "staff" : "owner"; // backward compatible until AWARA_OWNER_KEY is set
+  return null;
+}
+function ipHash(req) { const ip = String((req.headers["x-forwarded-for"] || "").split(",")[0] || req.socket?.remoteAddress || "unknown").trim(); return crypto.createHash("sha256").update(ip).digest("hex").slice(0, 32); }
+async function audit(db, req, role, action, reference, detail) {
+  try { await db.query("INSERT INTO awara_audit_log(actor_role,action,booking_reference,detail,ip_hash) VALUES($1,$2,$3,$4,$5)", [role || "staff", action, reference || null, String(detail || "").slice(0, 240), ipHash(req)]); } catch {}
+}
+function lockKey(day, stayType) { return `${day}:${["cooler","ac","twoBhk"].includes(stayType) ? "private_rooms" : stayType}`; }
 
 function dates(req) {
   const from = String(req.query.from || "");
@@ -17,7 +32,7 @@ function dates(req) {
 }
 
 async function insertPayment(client, { bookingId, totalAmount, amountPaid, method, note }) {
-  const previous = await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS paid, COUNT(*)::int AS count FROM awara_payments WHERE booking_id=$1::uuid", [bookingId]);
+  const previous = await client.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid, COUNT(*) FILTER (WHERE kind<>'refund')::int AS count FROM awara_payments WHERE booking_id=$1::uuid", [bookingId]);
   const paidBefore = Number(previous.rows[0].paid);
   if (amountPaid <= 0 || paidBefore + amountPaid > totalAmount) throw Object.assign(new Error("Payment cannot exceed the remaining balance."), { publicStatus: 400 });
   const kind = paidBefore + amountPaid >= totalAmount ? "full" : (previous.rows[0].count === 0 ? "advance" : "partial");
@@ -31,38 +46,56 @@ async function insertPayment(client, { bookingId, totalAmount, amountPaid, metho
   return result.rows[0];
 }
 
-/* Online/OTA bookings never created a guest profile; derive one per distinct booking phone (idempotent, run before guest reads). */ async function syncGuestsFromBookings(db) {   await db.query(     "INSERT INTO awara_guests (phone, name, email, total_stays, first_seen_at, last_seen_at) " +     "SELECT phone, (ARRAY_AGG(guest_name ORDER BY created_at DESC))[1], " +     "(ARRAY_AGG(email ORDER BY created_at DESC) FILTER (WHERE email IS NOT NULL AND email <> ''))[1], " +     "COUNT(*)::int, MIN(created_at), MAX(created_at) FROM " +     "(SELECT RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '[^0-9]', '', 'g'), 10) AS phone, guest_name, guest_email AS email, created_at " +     "FROM awara_bookings WHERE status NOT IN ('cancelled','expired')) b " +     "WHERE LENGTH(phone) = 10 GROUP BY phone " +     "ON CONFLICT (phone) DO UPDATE SET name = COALESCE(NULLIF(EXCLUDED.name,''), awara_guests.name), " +     "email = COALESCE(EXCLUDED.email, awara_guests.email), " +     "total_stays = GREATEST(awara_guests.total_stays, EXCLUDED.total_stays), " +     "last_seen_at = GREATEST(awara_guests.last_seen_at, EXCLUDED.last_seen_at)"   ); } async function handleGuestAction(db, req, res, action) {
-  if (action === "guest") { const phone = normalizePhone(req.query.phone); if (phone.length !== 10) return res.status(400).json({ error: "Enter a valid 10-digit phone number." }); const guest = await findGuest(db, phone); return res.status(200).json({ ok: true, guest: publicGuest(guest) }); }
-  if (action === "guests") { await syncGuestsFromBookings(db); const q = String(req.query.q || "").trim().slice(0, 80); const like = "%" + q + "%"; const result = await db.query("SELECT g.phone, g.name, g.email, g.total_stays, g.last_seen_at, COUNT(b.id)::int AS bookings, MAX(b.check_out) AS last_check_out, COALESCE(SUM(b.amount_inr),0)::int AS total_spent FROM awara_guests g LEFT JOIN awara_bookings b ON RIGHT(REGEXP_REPLACE(COALESCE(b.phone,''), '[^0-9]', '', 'g'), 10) = g.phone AND b.status NOT IN ('cancelled','expired') WHERE ($1 = '' OR g.name ILIKE $2 OR g.phone ILIKE $2 OR COALESCE(g.email,'') ILIKE $2) GROUP BY g.phone, g.name, g.email, g.total_stays, g.last_seen_at ORDER BY g.last_seen_at DESC NULLS LAST LIMIT 200", [q, like]); const total = await db.query("SELECT COUNT(*)::int AS count FROM awara_guests"); return res.status(200).json({ ok: true, totalGuests: total.rows[0].count, guests: result.rows.map((r) => ({ phone: r.phone, name: r.name, email: r.email, totalStays: Math.max(Number(r.total_stays || 0), Number(r.bookings || 0)), bookings: Number(r.bookings || 0), lastCheckOut: r.last_check_out, totalSpent: Number(r.total_spent || 0), lastSeenAt: r.last_seen_at })) }); }   if (action === "birthdays") { await syncGuestsFromBookings(db); const result = await db.query("SELECT *, ((make_date(EXTRACT(YEAR FROM (now() AT TIME ZONE 'Asia/Kolkata'))::int, EXTRACT(MONTH FROM date_of_birth)::int, LEAST(EXTRACT(DAY FROM date_of_birth)::int, 28)) - (now() AT TIME ZONE 'Asia/Kolkata')::date + 365) % 365) AS days_until FROM awara_guests WHERE date_of_birth IS NOT NULL ORDER BY days_until ASC"); const guests = result.rows.filter((row) => Number(row.days_until) <= 7).map((row) => Object.assign(publicGuest(row), { daysUntilBirthday: Number(row.days_until), isToday: Number(row.days_until) === 0 })); const total = await db.query("SELECT COUNT(*)::int AS count FROM awara_guests"); return res.status(200).json({ ok: true, totalGuests: total.rows[0].count, guests }); }
+/* Online/OTA bookings never created a guest profile; derive one per distinct booking phone (idempotent, run before guest reads). */ async function syncGuestsFromBookings(db) {   await db.query(     "INSERT INTO awara_guests (phone, name, email, total_stays, first_seen, last_seen) " +     "SELECT phone, (ARRAY_AGG(guest_name ORDER BY created_at DESC))[1], " +     "(ARRAY_AGG(email ORDER BY created_at DESC) FILTER (WHERE email IS NOT NULL AND email <> ''))[1], " +     "COUNT(*)::int, MIN(created_at), MAX(created_at) FROM " +     "(SELECT RIGHT(REGEXP_REPLACE(COALESCE(phone,''), '[^0-9]', '', 'g'), 10) AS phone, guest_name, guest_email AS email, created_at " +     "FROM awara_bookings WHERE status NOT IN ('cancelled','expired')) b " +     "WHERE phone ~ '^[6-9][0-9]{9}$' GROUP BY phone " +     "ON CONFLICT (phone) DO UPDATE SET name = COALESCE(NULLIF(EXCLUDED.name,''), awara_guests.name), " +     "email = COALESCE(EXCLUDED.email, awara_guests.email), " +     "total_stays = GREATEST(awara_guests.total_stays, EXCLUDED.total_stays), " +     "last_seen = GREATEST(awara_guests.last_seen, EXCLUDED.last_seen)"   ); } async function handleGuestAction(db, req, res, action) {
+  if (action === "guest") { const phone = normalizePhone(req.query.phone); if (!validIndianPhone(phone)) return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number." }); const guest = await findGuest(db, phone); return res.status(200).json({ ok: true, guest: publicGuest(guest) }); }
+  if (action === "guests") { await syncGuestsFromBookings(db); const q = String(req.query.q || "").trim().slice(0, 80); const like = "%" + q + "%"; const result = await db.query("SELECT g.phone, g.name, g.email, g.total_stays, g.last_seen, COUNT(b.id)::int AS bookings, MAX(b.check_out) AS last_check_out, COALESCE((SELECT SUM(CASE WHEN p.kind='refund' THEN -p.amount_inr ELSE p.amount_inr END) FROM awara_payments p JOIN awara_bookings pb ON pb.id=p.booking_id WHERE RIGHT(REGEXP_REPLACE(COALESCE(pb.phone,''), '[^0-9]', '', 'g'), 10) = g.phone),0)::int AS total_spent FROM awara_guests g LEFT JOIN awara_bookings b ON RIGHT(REGEXP_REPLACE(COALESCE(b.phone,''), '[^0-9]', '', 'g'), 10) = g.phone AND b.status NOT IN ('cancelled','expired') WHERE ($1 = '' OR g.name ILIKE $2 OR g.phone ILIKE $2 OR COALESCE(g.email,'') ILIKE $2) GROUP BY g.phone, g.name, g.email, g.total_stays, g.last_seen ORDER BY g.last_seen DESC NULLS LAST LIMIT 200", [q, like]); const total = await db.query("SELECT COUNT(*)::int AS count FROM awara_guests"); return res.status(200).json({ ok: true, totalGuests: total.rows[0].count, guests: result.rows.map((r) => ({ phone: r.phone, name: r.name, email: r.email, totalStays: Math.max(Number(r.total_stays || 0), Number(r.bookings || 0)), bookings: Number(r.bookings || 0), lastCheckOut: r.last_check_out, totalSpent: Number(r.total_spent || 0), lastSeenAt: r.last_seen })) }); }   if (action === "birthdays") { await syncGuestsFromBookings(db); const result = await db.query("SELECT *, ((make_date(EXTRACT(YEAR FROM (now() AT TIME ZONE 'Asia/Kolkata'))::int, EXTRACT(MONTH FROM date_of_birth)::int, LEAST(EXTRACT(DAY FROM date_of_birth)::int, EXTRACT(DAY FROM (make_date(EXTRACT(YEAR FROM (now() AT TIME ZONE 'Asia/Kolkata'))::int, EXTRACT(MONTH FROM date_of_birth)::int, 1) + interval '1 month' - interval '1 day'))::int)) - (now() AT TIME ZONE 'Asia/Kolkata')::date + 365) % 365) AS days_until FROM awara_guests WHERE date_of_birth IS NOT NULL ORDER BY days_until ASC"); const guests = result.rows.filter((row) => Number(row.days_until) <= 7).map((row) => Object.assign(publicGuest(row), { daysUntilBirthday: Number(row.days_until), isToday: Number(row.days_until) === 0 })); const total = await db.query("SELECT COUNT(*)::int AS count FROM awara_guests"); return res.status(200).json({ ok: true, totalGuests: total.rows[0].count, guests }); }
   if (action === "unsubscribe") { const phone = normalizePhone(req.query.phone); if (!validUnsubscribeToken(phone, req.query.token)) return res.status(400).send("This unsubscribe link is not valid."); await db.query("UPDATE awara_guests SET promo_opt_in = false WHERE phone = $1", [phone]); res.setHeader("Content-Type", "text/html; charset=utf-8"); return res.status(200).send("<h1>Unsubscribed</h1><p>You will no longer receive promotion emails from Awara Hostels.</p>"); }
   return false;
 }
-async function handleSendPromo(db, req, res, body) {
-  const subject = String(body.subject || "").trim().slice(0, 200); const message = String(body.message || "").trim().slice(0, 5000); if (!subject || !message) return res.status(400).json({ error: "Subject and message are required." });
-  const result = await db.query("SELECT * FROM awara_guests WHERE promo_opt_in = true AND email IS NOT NULL AND email <> '' ORDER BY last_seen DESC"); let sent = 0; let failed = 0;
-  for (const guest of result.rows) { const link = siteOrigin(req) + "/api/admin-bookings?action=unsubscribe&phone=" + encodeURIComponent(guest.phone) + "&token=" + unsubscribeToken(guest.phone); const text = "Hi " + (guest.name || "there") + ",\n\n" + message + "\n\n- Awara Hostels\n\nYou are receiving this because you stayed with us. To stop promotion emails, unsubscribe here: " + link; try { const outcome = await sendGuestEmail({ to: guest.email, subject, text }); if (outcome.sent) sent += 1; else failed += 1; } catch (error) { failed += 1; } }
-  return res.status(200).json({ ok: true, sent, failed, total: result.rows.length });
+async function handleSendPromo(db, req, res, body, role) {
+  const subject = String(body.subject || "").trim().slice(0, 200);
+  const discount = String(body.discount || "").trim().slice(0, 40);
+  const code = String(body.code || "").trim().slice(0, 40);
+  const validity = String(body.validity || "").trim().slice(0, 80);
+  let message = String(body.message || "").trim().slice(0, 5000);
+  const offerLines = [discount ? "Offer: " + discount : "", code ? "Promo code: " + code : "", validity ? "Valid: " + validity : ""].filter(Boolean);
+  if (offerLines.length) message = message + "\n\n" + offerLines.join("\n");
+  if (!subject || !message) return res.status(400).json({ error: "Subject and message are required." });
+  if (body.testEmail) {
+    const to = String(body.testEmail).trim().slice(0, 160);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: "Enter a valid test email." });
+    const outcome = await sendGuestEmail({ to, subject: "[TEST] " + subject, text: "Hi there,\n\n" + message + "\n\n- Awara Hostels" });
+    return res.status(200).json({ ok: true, test: true, sent: outcome.sent ? 1 : 0, failed: outcome.sent ? 0 : 1, total: 1 });
+  }
+  const result = await db.query("SELECT * FROM awara_guests WHERE promo_opt_in = true AND promo_opt_in_explicit = true AND email IS NOT NULL AND email <> '' ORDER BY last_seen DESC LIMIT 500"); let sent = 0; let failed = 0;
+  for (const guest of result.rows) { const link = siteOrigin() + "/api/admin-bookings?action=unsubscribe&phone=" + encodeURIComponent(guest.phone) + "&token=" + unsubscribeToken(guest.phone); const text = "Hi " + (guest.name || "there") + ",\n\n" + message + "\n\n- Awara Hostels\n\nYou are receiving this because you stayed with us. To stop promotion emails, unsubscribe here: " + link; try { const outcome = await sendGuestEmail({ to: guest.email, subject, text }); if (outcome.sent) sent += 1; else failed += 1; } catch (error) { failed += 1; } }
+  audit(db, req, role, "send-promo", null, "sent=" + sent + " failed=" + failed); return res.status(200).json({ ok: true, sent, failed, total: result.rows.length });
 }
 const ACTIVE_BOOKING = "status IN ('confirmed','awaiting_staff','pending_payment')";
-async function handleDashboard(db, res) {
+async function handleDashboard(db, res, role) {
   const today = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
-  const summary = await db.query("SELECT (SELECT COUNT(*)::int FROM awara_bookings WHERE check_in = " + today + " AND " + ACTIVE_BOOKING + ") AS check_ins, (SELECT COUNT(*)::int FROM awara_bookings WHERE check_out = " + today + " AND status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out') AS check_outs, (SELECT COALESCE(SUM(guest_count),0)::int FROM awara_bookings WHERE status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out' AND ((check_in <= " + today + " AND check_out >= " + today + ") OR stay_status = 'checked_in')) AS guests_in_house, (SELECT COALESCE(SUM(amount_inr),0)::int FROM awara_payments WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = " + today + ") AS revenue_today, (SELECT COALESCE(SUM(amount_inr),0)::int FROM awara_payments WHERE date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') = date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')) AS revenue_month, (SELECT COUNT(*)::int FROM awara_bookings WHERE status NOT IN ('cancelled','expired')) AS total_bookings, (SELECT COALESCE(SUM(GREATEST(b.amount_inr - COALESCE(p.paid,0), 0)),0)::int FROM awara_bookings b LEFT JOIN (SELECT booking_id, SUM(amount_inr) AS paid FROM awara_payments GROUP BY booking_id) p ON p.booking_id = b.id WHERE b.status IN ('confirmed','awaiting_staff','pending_payment')) AS balance_due");
+  const summary = await db.query("SELECT (SELECT COUNT(*)::int FROM awara_bookings WHERE check_in = " + today + " AND " + ACTIVE_BOOKING + ") AS check_ins, (SELECT COUNT(*)::int FROM awara_bookings WHERE check_out = " + today + " AND status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out') AS check_outs, (SELECT COALESCE(SUM(guest_count),0)::int FROM awara_bookings WHERE status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out' AND ((check_in <= " + today + " AND check_out >= " + today + ") OR stay_status = 'checked_in')) AS guests_in_house, (SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::int FROM awara_payments WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = " + today + ") AS revenue_today, (SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::int FROM awara_payments WHERE date_trunc('month', created_at AT TIME ZONE 'Asia/Kolkata') = date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')) AS revenue_month, (SELECT COUNT(*)::int FROM awara_bookings WHERE status NOT IN ('cancelled','expired')) AS total_bookings, (SELECT COALESCE(SUM(GREATEST(b.amount_inr - COALESCE(p.paid,0), 0)),0)::int FROM awara_bookings b LEFT JOIN (SELECT booking_id, SUM(amount_inr) AS paid FROM awara_payments GROUP BY booking_id) p ON p.booking_id = b.id WHERE b.status IN ('confirmed','awaiting_staff','pending_payment')) AS balance_due");
   const istToday = new Date(Date.now() + 19800000).toISOString().slice(0, 10); const free = async (type) => { const day = await availabilityForDay(db, istToday, type); return Math.max(0, Number(day && (day.remaining !== undefined ? day.remaining : day.available)) || 0); }; const availability = { hall: await free("hall"), eightBed: await free("eightBed"), familyDormitory: await free("fourBed"), oneBhk: (await free("cooler")) + (await free("ac")) };
-  const row = summary.rows[0]; return res.status(200).json({ ok: true, date: istToday, checkInsToday: row.check_ins, checkOutsToday: row.check_outs, guestsInHouse: row.guests_in_house, availability, revenueToday: row.revenue_today, revenueThisMonth: row.revenue_month, totalBookings: row.total_bookings, balanceDue: row.balance_due });
+  const lists = await db.query("SELECT reference, guest_name, phone, stay_type, check_in::text AS check_in, check_out::text AS check_out, guest_count, stay_status FROM awara_bookings WHERE status='confirmed' AND (check_in = " + today + " OR check_out = " + today + ") ORDER BY check_in, guest_name LIMIT 100");
+  const arrivals = lists.rows.filter((r) => r.check_in === istToday); const departures = lists.rows.filter((r) => r.check_out === istToday && r.stay_status !== 'checked_out');
+  const totalUnits = Object.values(MAX_CAPACITY).reduce((a,b)=>a+b,0);
+  const occupiedUnits = Math.max(0, totalUnits - (availability.hall + availability.eightBed + availability.familyDormitory + availability.oneBhk));
+  const occupancyPercent = totalUnits ? Math.round(occupiedUnits * 1000 / totalUnits) / 10 : 0;
+  const row = summary.rows[0]; return res.status(200).json({ ok: true, role: role || "staff", date: istToday, checkInsToday: row.check_ins, checkOutsToday: row.check_outs, guestsInHouse: row.guests_in_house, availability, occupancyPercent, lowOccupancy: occupancyPercent < 30, arrivals, departures, revenueToday: row.revenue_today, revenueThisMonth: row.revenue_month, totalBookings: row.total_bookings, balanceDue: row.balance_due });
 }
 async function handleReport(db, req, res) {
   const period = ["daily", "monthly", "quarterly", "yearly"].includes(req.query.period) ? req.query.period : "daily"; const anchor = /^\d{4}-\d{2}-\d{2}$$/.test(String(req.query.date || "")) ? req.query.date : new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   const trunc = period === "daily" ? "day" : period === "monthly" ? "month" : period === "quarterly" ? "quarter" : "year"; const interval = period === "daily" ? "1 day" : period === "monthly" ? "1 month" : period === "quarterly" ? "3 months" : "1 year";
   const range = await db.query("SELECT date_trunc('" + trunc + "', $1::date)::date AS start_date, (date_trunc('" + trunc + "', $1::date) + interval '" + interval + "')::date AS end_date", [anchor]); const start = range.rows[0].start_date; const end = range.rows[0].end_date; const days = Math.max(1, Math.round((new Date(end) - new Date(start)) / 86400000));
-  const totals = await db.query("SELECT COUNT(*) FILTER (WHERE status NOT IN ('cancelled','expired'))::int AS bookings, COALESCE(SUM(guest_count) FILTER (WHERE status NOT IN ('cancelled','expired')),0)::int AS guests, COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancellations, COALESCE(SUM(quantity * GREATEST(0, LEAST(check_out, $2::date) - GREATEST(check_in, $1::date))) FILTER (WHERE status = 'confirmed'),0)::int AS occupied_units FROM awara_bookings WHERE check_in < $2::date AND check_out > $1::date", [start, end]);
-  const money = await db.query("SELECT COALESCE(SUM(amount_inr),0)::int AS revenue, COALESCE(SUM(amount_inr) FILTER (WHERE kind = 'advance'),0)::int AS advance FROM awara_payments WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date >= $1::date AND (created_at AT TIME ZONE 'Asia/Kolkata')::date < $2::date", [start, end]);
+  const totals = await db.query("SELECT COUNT(*) FILTER (WHERE status NOT IN ('cancelled','expired'))::int AS bookings, COALESCE(SUM(guest_count) FILTER (WHERE status NOT IN ('cancelled','expired')),0)::int AS guests, COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancellations, COALESCE(SUM(quantity * GREATEST(0, LEAST(check_out, $2::date) - GREATEST(check_in, $1::date))) FILTER (WHERE status = 'confirmed'),0)::int AS occupied_units FROM awara_bookings WHERE check_in >= $1::date AND check_in < $2::date", [start, end]);
+  const money = await db.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::int AS revenue, COALESCE(SUM(amount_inr) FILTER (WHERE kind = 'advance'),0)::int AS advance, COALESCE(SUM(amount_inr) FILTER (WHERE kind = 'refund'),0)::int AS refunds FROM awara_payments WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date >= $1::date AND (created_at AT TIME ZONE 'Asia/Kolkata')::date < $2::date", [start, end]);
   const balance = await db.query("SELECT COALESCE(SUM(GREATEST(b.amount_inr - COALESCE(p.paid,0),0)),0)::int AS balance FROM awara_bookings b LEFT JOIN (SELECT booking_id, SUM(amount_inr) AS paid FROM awara_payments GROUP BY booking_id) p ON p.booking_id = b.id WHERE b.status IN ('confirmed','awaiting_staff','pending_payment')"); /* Balance due = current outstanding on all active bookings, same definition as the dashboard (not period-filtered). */
-  const sources = await db.query("SELECT source, COUNT(*)::int AS bookings FROM awara_bookings WHERE check_in >= $1::date AND check_in < $2::date AND status NOT IN ('cancelled','expired') GROUP BY source", [start, end]); const bySource = { website: 0, offline: 0, makemytrip: 0, goibibo: 0, agoda: 0, "booking.com": 0, hostelworld: 0, other: 0 }; sources.rows.forEach((row) => { bySource[row.source] = Number(row.bookings); });
-  const rooms = await db.query("SELECT b.stay_type, COALESCE(SUM(p.amount_inr),0)::int AS revenue FROM awara_payments p JOIN awara_bookings b ON b.id = p.booking_id WHERE (p.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $1::date AND (p.created_at AT TIME ZONE 'Asia/Kolkata')::date < $2::date GROUP BY b.stay_type", [start, end]); const revenueByRoomType = {}; rooms.rows.forEach((row) => { revenueByRoomType[row.stay_type] = Number(row.revenue); });
+  const sources = await db.query("SELECT source, COUNT(*)::int AS bookings FROM awara_bookings WHERE check_in >= $1::date AND check_in < $2::date AND status NOT IN ('cancelled','expired') GROUP BY source", [start, end]); const bySource = { website: 0, offline: 0, whatsapp: 0, makemytrip: 0, goibibo: 0, agoda: 0, "booking.com": 0, hostelworld: 0, other: 0 }; sources.rows.forEach((row) => { bySource[row.source] = Number(row.bookings); });
+  const rooms = await db.query("SELECT b.stay_type, COALESCE(SUM(CASE WHEN p.kind='refund' THEN -p.amount_inr ELSE p.amount_inr END),0)::int AS revenue FROM awara_payments p JOIN awara_bookings b ON b.id = p.booking_id WHERE (p.created_at AT TIME ZONE 'Asia/Kolkata')::date >= $1::date AND (p.created_at AT TIME ZONE 'Asia/Kolkata')::date < $2::date GROUP BY b.stay_type", [start, end]); const revenueByRoomType = {}; rooms.rows.forEach((row) => { revenueByRoomType[row.stay_type] = Number(row.revenue); });
   const capacityPerDay = Object.values(MAX_CAPACITY).reduce((sum, value) => sum + Number(value), 0); const occupancyPercent = Math.min(100, Math.round((Number(totals.rows[0].occupied_units) / (capacityPerDay * days)) * 1000) / 10);
-  return res.status(200).json({ ok: true, period, date: anchor, startDate: new Date(start).toISOString().slice(0, 10), endDate: new Date(end).toISOString().slice(0, 10), totalBookings: totals.rows[0].bookings, totalGuests: totals.rows[0].guests, occupancyPercent, totalRevenue: money.rows[0].revenue, advanceReceived: money.rows[0].advance, balanceDue: balance.rows[0].balance, cancellations: totals.rows[0].cancellations, bookingsBySource: bySource, revenueByRoomType });
+  return res.status(200).json({ ok: true, period, date: anchor, startDate: new Date(start).toISOString().slice(0, 10), endDate: new Date(end).toISOString().slice(0, 10), totalBookings: totals.rows[0].bookings, totalGuests: totals.rows[0].guests, occupancyPercent, totalRevenue: money.rows[0].revenue, advanceReceived: money.rows[0].advance, refunds: money.rows[0].refunds, balanceDue: balance.rows[0].balance, cancellations: totals.rows[0].cancellations, bookingsBySource: bySource, revenueByRoomType });
 }
-/* Housekeeping: Clean/Dirty/Occupied/Maintenance per room/bed. Kept in this    existing function so no extra serverless function is needed. */ async function handleHousekeeping(db, res, body) {   await db.query("CREATE TABLE IF NOT EXISTS awara_housekeeping (unit_key text PRIMARY KEY, status text NOT NULL DEFAULT 'clean' CHECK (status IN ('clean','dirty','occupied','maintenance')), note text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now())");   if (!body) { const r = await db.query("SELECT unit_key, status, note, updated_at FROM awara_housekeeping ORDER BY unit_key"); const occ = await db.query("SELECT stay_type, COALESCE(SUM(quantity),0)::int AS occupied, ARRAY_AGG(guest_name ORDER BY check_in) AS guest_names FROM awara_bookings WHERE status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out' AND check_in <= (now() AT TIME ZONE 'Asia/Kolkata')::date AND check_out >= (now() AT TIME ZONE 'Asia/Kolkata')::date GROUP BY stay_type"); const occupancy = {}; for (const row of occ.rows) occupancy[row.stay_type] = { occupied: Number(row.occupied || 0), guestNames: row.guest_names || [] }; return res.status(200).json({ ok: true, units: r.rows, occupancy }); }   const unitKey = String(body.unit_key || ""); const status = String(body.status || ""); const note = String(body.note || "").slice(0, 200);   if (!/^(hall|fourBed|eightBed|cooler|ac|twoBhk)-[0-9]{1,2}$/.test(unitKey) || !["clean","dirty","occupied","maintenance"].includes(status)) return res.status(400).json({ error: "Choose a valid room/bed and status." });   const r = await db.query("INSERT INTO awara_housekeeping (unit_key,status,note,updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (unit_key) DO UPDATE SET status=EXCLUDED.status, note=EXCLUDED.note, updated_at=now() RETURNING unit_key,status,note,updated_at", [unitKey, status, note]);   return res.status(200).json({ ok: true, unit: r.rows[0] }); } module.exports = async function handler(req, res) {
+/* Housekeeping: Clean/Dirty/Occupied/Maintenance per room/bed. Kept in this    existing function so no extra serverless function is needed. */ async function handleHousekeeping(db, res, body) {   await db.query("CREATE TABLE IF NOT EXISTS awara_housekeeping (unit_key text PRIMARY KEY, status text NOT NULL DEFAULT 'clean' CHECK (status IN ('clean','dirty','occupied','maintenance')), note text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now())");   if (!body) { const r = await db.query("SELECT unit_key, status, note, updated_at FROM awara_housekeeping ORDER BY unit_key"); const occ = await db.query("SELECT stay_type, COALESCE(SUM(quantity),0)::int AS occupied, ARRAY_AGG(guest_name ORDER BY check_in) AS guest_names, ARRAY_AGG(COALESCE(NULLIF(bed_number,''), guest_name) ORDER BY check_in) AS bed_assignments FROM awara_bookings WHERE status = 'confirmed' AND COALESCE(stay_status,'booked') <> 'checked_out' AND check_in <= (now() AT TIME ZONE 'Asia/Kolkata')::date AND check_out >= (now() AT TIME ZONE 'Asia/Kolkata')::date GROUP BY stay_type"); const occupancy = {}; for (const row of occ.rows) occupancy[row.stay_type] = { occupied: Number(row.occupied || 0), guestNames: row.guest_names || [], bedAssignments: row.bed_assignments || [] }; return res.status(200).json({ ok: true, units: r.rows, occupancy }); }   const unitKey = String(body.unit_key || ""); const status = String(body.status || ""); const note = String(body.note || "").slice(0, 200);   if (!/^(hall|fourBed|eightBed|cooler|ac|twoBhk)-[0-9]{1,2}$/.test(unitKey) || !["clean","dirty","occupied","maintenance"].includes(status)) return res.status(400).json({ error: "Choose a valid room/bed and status." });   const r = await db.query("INSERT INTO awara_housekeeping (unit_key,status,note,updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (unit_key) DO UPDATE SET status=EXCLUDED.status, note=EXCLUDED.note, updated_at=now() RETURNING unit_key,status,note,updated_at", [unitKey, status, note]);   return res.status(200).json({ ok: true, unit: r.rows[0] }); } module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.method === "OPTIONS") {
@@ -71,14 +104,26 @@ async function handleReport(db, req, res) {
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     return res.status(204).end();
   }
-  const isUnsubscribe = req.method === "GET" && req.query && req.query.action === "unsubscribe"; if (!isUnsubscribe && !getAdminKey(req)) return res.status(401).json({ error: "Awara staff sign-in required." });
-  let database;
+  const isUnsubscribe = req.method === "GET" && req.query && req.query.action === "unsubscribe";
+  let database; let role = null;
   try {
     database = getPool();
     await ensureSchema(database);
     const db = database;
+    if (!isUnsubscribe) {
+      const hash = ipHash(req);
+      const fails = await db.query("SELECT COUNT(*)::int AS c FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false AND created_at > now() - interval '15 minutes'", [hash]);
+      if (fails.rows[0].c >= 10) return res.status(429).json({ error: "Too many wrong staff-key attempts. Wait 15 minutes and try again." });
+      role = authRole(req);
+      await db.query("INSERT INTO awara_auth_attempts(ip_hash,success) VALUES($1,$2)", [hash, Boolean(role)]).catch(() => {});
+      if (!role) { await new Promise((r) => setTimeout(r, 350)); return res.status(401).json({ error: "Awara staff sign-in required." }); }
+    }
+    const ownerOnly = () => role === "owner";
     if (req.method === "GET") {
-      if (["guest", "guests", "birthdays", "unsubscribe"].includes(req.query.action)) return await handleGuestAction(db, req, res, req.query.action); if (req.query.action === "housekeeping") return await handleHousekeeping(db, res, null); if (req.query.action === "dashboard") return await handleDashboard(db, res); if (req.query.action === "report") return await handleReport(db, req, res);
+      if (req.query.action === "whoami") return res.status(200).json({ ok: true, role });
+      if (req.query.action === "promo-count") { const c = await db.query("SELECT COUNT(*) FILTER (WHERE email IS NOT NULL AND email <> '')::int AS email_count, COUNT(*)::int AS total FROM awara_guests WHERE promo_opt_in=true AND promo_opt_in_explicit=true"); return res.status(200).json({ ok: true, emailRecipients: c.rows[0].email_count, optedInGuests: c.rows[0].total }); }
+      if (req.query.action === "offer-guests") { const r = await db.query("SELECT phone, name FROM awara_guests WHERE promo_opt_in=true AND promo_opt_in_explicit=true AND phone ~ '^[6-9][0-9]{9}$' ORDER BY last_seen DESC LIMIT 100"); return res.status(200).json({ ok: true, guests: r.rows }); }
+      if (["guest", "guests", "birthdays", "unsubscribe"].includes(req.query.action)) return await handleGuestAction(db, req, res, req.query.action); if (req.query.action === "housekeeping") return await handleHousekeeping(db, res, null); if (req.query.action === "dashboard") return await handleDashboard(db, res, role); if (req.query.action === "report") { if (!ownerOnly()) return res.status(403).json({ error: "Reports are owner-only. Sign in with the owner key." }); return await handleReport(db, req, res); }
       if (req.query.action === "id-photo") {
         const reference = String(req.query.reference || "").trim();
         if (!reference) return res.status(400).json({ error: "Booking reference is required." });
@@ -86,7 +131,7 @@ async function handleReport(db, req, res) {
           "SELECT file_name AS \"fileName\", mime_type AS \"mimeType\", image_data AS \"imageBase64\", uploaded_at AS \"uploadedAt\" FROM awara_booking_ids WHERE booking_reference=$1 ORDER BY uploaded_at DESC LIMIT 1",
           [reference],
         );
-        if (!photo.rows.length) return res.status(404).json({ error: "No ID photo saved for this booking." });
+        if (!photo.rows.length) return res.status(404).json({ error: "No ID photo saved for this booking." }); audit(db, req, role, "view-id-photo", reference, "");
         return res.status(200).json(photo.rows[0]);
       }
       await db.query("UPDATE awara_bookings SET status='expired', updated_at=now() WHERE status IN ('awaiting_staff','pending_payment') AND expires_at<=now()");
@@ -100,6 +145,8 @@ async function handleReport(db, req, res) {
                   source, status, payer_country AS "payerCountry", amount_inr AS "amountInr", amount_usd AS "amountUsd", payment_provider AS "paymentProvider", payment_method AS "paymentMethod",
                   payment_capture_id AS "captureId", expires_at AS "expiresAt", created_at AS "createdAt",
                   stay_status AS "stayStatus", id_type AS "idType", (id_verified_at IS NOT NULL) AS "idVerified",
+                   guest_address AS "guestAddress", guest_city AS "guestCity", guest_state AS "guestState", guest_pin AS "guestPin",
+                   emergency_name AS "emergencyName", emergency_phone AS "emergencyPhone", id_number_last4 AS "idNumberLast4", bed_number AS "bedNumber", refund_due_inr AS "refundDue",
                   checked_in_at AS "checkedInAt", checked_out_at AS "checkedOutAt",
                    EXISTS (SELECT 1 FROM awara_booking_ids WHERE booking_reference = awara_bookings.reference) AS "hasIdPhoto"
              FROM awara_bookings WHERE check_in < $2::date AND check_out > $1::date
@@ -124,7 +171,7 @@ async function handleReport(db, req, res) {
         const enriched = rows.rows.map((booking) => {
           const history = paymentMap.get(booking.id) || [];
           const total = Number(booking.amountInr) || 0;
-          const recorded = history.reduce((sum, payment) => sum + Number(payment.amount), 0);
+          const recorded = history.reduce((sum, payment) => sum + (payment.kind === 'refund' ? -Number(payment.amount) : Number(payment.amount)), 0);
           const paidTotal = booking.paymentProvider === "paypal" && booking.status === "confirmed" ? Math.max(recorded, total) : recorded;
           return { ...booking, payments: history, paidTotal, balanceDue: Math.max(0, total - paidTotal) };
         });
@@ -133,7 +180,8 @@ async function handleReport(db, req, res) {
     }
     if (req.method !== "POST" && req.method !== "PATCH") return res.status(405).json({ error: "Method not allowed." });
     const body = req.body || {};
-    if (body.action === "set-housekeeping") return await handleHousekeeping(db, res, body); if (body.action === "send-promo") return await handleSendPromo(db, req, res, body);
+    if (body.action === "set-housekeeping") return await handleHousekeeping(db, res, body);
+    if (body.action === "send-promo") { if (!ownerOnly()) return res.status(403).json({ error: "Promotion email is owner-only." }); return await handleSendPromo(db, req, res, body, role); }
     if (body.action === "upload-id") {
         const reference = String(body.reference || "").trim();
         const fileName = String(body.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg";
@@ -143,12 +191,14 @@ async function handleReport(db, req, res) {
         if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return res.status(400).json({ error: "ID photo must be a JPEG, PNG or WebP image." });
         if (!imageBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) return res.status(400).json({ error: "ID photo data is missing or invalid." });
         if (imageBase64.length > 3000000) return res.status(413).json({ error: "ID photo is too large. Please use a smaller photo (under about 2.2 MB)." });
-        const booking = await db.query("SELECT reference FROM awara_bookings WHERE reference=$1", [reference]);
-        if (!booking.rows.length) return res.status(404).json({ error: "Booking not found for this reference." });
+        const booking = await db.query("SELECT reference, phone, status FROM awara_bookings WHERE reference=$1", [reference]);
+        if (!booking.rows.length) return res.status(404).json({ error: "Booking not found for this reference." }); if (["cancelled","expired"].includes(booking.rows[0].status)) return res.status(409).json({ error: "ID photo cannot be added to a cancelled or expired booking." });
         const saved = await db.query(
-          "INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4) RETURNING uploaded_at AS \"uploadedAt\"",
+          "INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4) ON CONFLICT (booking_reference) DO UPDATE SET file_name=EXCLUDED.file_name, mime_type=EXCLUDED.mime_type, image_data=EXCLUDED.image_data, uploaded_at=now() RETURNING uploaded_at AS \"uploadedAt\"",
           [reference, fileName, mimeType, imageBase64],
         );
+        const gPhone = normalizePhone(booking.rows[0].phone); if (validIndianPhone(gPhone)) await db.query("UPDATE awara_guests SET id_photo_reference=$2 WHERE phone=$1", [gPhone, reference]).catch(() => {});
+        audit(db, req, role, "upload-id", reference, "");
         return res.status(201).json({ ok: true, reference, uploadedAt: saved.rows[0].uploadedAt });
       }
       if (body.action === "record-payment") {
@@ -166,12 +216,12 @@ async function handleReport(db, req, res) {
              FROM awara_bookings WHERE reference=$1 FOR UPDATE`, [reference],
         );
         const booking = found.rows[0];
-        if (!booking || booking.status === "cancelled") { await client.query("ROLLBACK"); return res.status(404).json({ error: "Booking not found or cancelled." }); }
+        if (!booking || ["cancelled","expired"].includes(booking.status) || (["awaiting_staff","pending_payment"].includes(booking.status) && booking.expiresAt && new Date(booking.expiresAt).getTime() <= Date.now())) { await client.query("ROLLBACK"); return res.status(409).json({ error: "Payment cannot be recorded on a cancelled or expired booking." }); }
         const receipt = await insertPayment(client, { bookingId: booking.id, totalAmount: Number(booking.amountInr), amountPaid: amount, method, note: body.note });
-        const totals = await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [booking.id]);
+        const totals = await client.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [booking.id]); audit(db, req, role, "record-payment", reference, "amount=" + amount + " method=" + method);
         const paidTotal = Number(totals.rows[0].paid);
         const minimumAdvance = Math.ceil(Number(booking.amountInr) * 0.25);
-        const canConfirm = booking.status === "awaiting_staff" && booking.payer_country === "IN" && booking.expires_at && new Date(booking.expires_at).getTime() > Date.now() && paidTotal >= minimumAdvance;
+        const canConfirm = booking.status === "awaiting_staff" && booking.payerCountry === "IN" && booking.expiresAt && new Date(booking.expiresAt).getTime() > Date.now() && paidTotal >= minimumAdvance;
         await client.query(
           `UPDATE awara_bookings SET payment_method=$2,
              status=CASE WHEN $3::boolean THEN 'confirmed' ELSE status END,
@@ -214,7 +264,7 @@ async function handleReport(db, req, res) {
       if (!result.rowCount) return res.status(409).json({ error: "Check that this confirmed booking is at the right check-in/check-out stage." });
       return res.status(200).json(result.rows[0]);
     }
-    if (body.action === "set-inventory") {
+    if (body.action === "set-inventory") { if (!ownerOnly()) return res.status(403).json({ error: "Inventory settings are owner-only." });
       const dayList = isoDays(String(body.from || ""), String(body.to || ""));
       const stayType = String(body.stayType || "");
       const capacity = Number(body.capacity);
@@ -226,7 +276,7 @@ async function handleReport(db, req, res) {
       try {
         await client.query("BEGIN");
         for (const day of dayList) {
-          await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${day}:${["cooler","ac","twoBhk"].includes(stayType) ? "private_rooms" : stayType}`]);
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, stayType)]);
           await client.query(
             `INSERT INTO awara_inventory(stay_date,stay_type,capacity,blocked,updated_at)
              VALUES($1::date,$2,$3,$4,now())
@@ -249,16 +299,21 @@ async function handleReport(db, req, res) {
       const amountPaid = Number(body.amountPaid || 0);
       const paymentMethod = String(body.paymentMethod || "");
       const guestLimit = { hall: 4, fourBed: 4, eightBed: 8, cooler: 2, ac: 3, twoBhk: 8 }[stayType];
-      if (!TYPES.has(stayType) || !dayList.length || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CAPACITY[stayType] || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > guestLimit || (['hall','fourBed','eightBed'].includes(stayType) && guestCount > quantity) || (['cooler','ac','twoBhk'].includes(stayType) && quantity !== 1) || !SOURCES.has(source) || !Number.isFinite(totalAmount) || totalAmount < 0 || !Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > totalAmount || (amountPaid > 0 && !PAYMENT_METHODS.has(paymentMethod))) {
+      if (!TYPES.has(stayType) || !dayList.length || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CAPACITY[stayType] || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > guestLimit || (['hall','eightBed'].includes(stayType) && guestCount > quantity) || (stayType==='fourBed' && quantity !== 1) || (['cooler','ac','twoBhk'].includes(stayType) && quantity !== 1) || !SOURCES.has(source) || !Number.isFinite(totalAmount) || totalAmount < 0 || !Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > totalAmount || (amountPaid > 0 && !PAYMENT_METHODS.has(paymentMethod)) || (amountPaid === 0 && paymentMethod && paymentMethod !== 'pending' && !PAYMENT_METHODS.has(paymentMethod))) {
         return res.status(400).json({ error: "Check the dates, accommodation, guest count and booking source." });
       }
-      const guestPhone = normalizePhone(body.phone); const isOta = OTA_SOURCES.has(source); if (!isOta && !String(body.phone || "").trim()) return res.status(400).json({ error: "Guest phone is required for offline / walk-in bookings." }); const guestDob = validDob(body.dateOfBirth); if (guestDob === undefined) return res.status(400).json({ error: "Enter a valid date of birth." }); const existingGuest = guestPhone ? await findGuest(db, guestPhone) : null; const idPhoto = body.idPhoto && typeof body.idPhoto === "object" ? body.idPhoto : null; const idImage = idPhoto ? String(idPhoto.imageBase64 || "").trim() : ""; const idMime = idPhoto ? String(idPhoto.mimeType || "image/jpeg").trim().toLowerCase() : ""; if (!isOta && !idImage && !(existingGuest && existingGuest.id_photo_reference)) return res.status(400).json({ error: "ID photo is required for offline / walk-in bookings. Please add the guest ID photo before saving." }); if (idImage && (!["image/jpeg", "image/png", "image/webp"].includes(idMime) || !/^[A-Za-z0-9+/=]+$/.test(idImage) || idImage.length > 3000000)) return res.status(400).json({ error: "ID photo must be a JPEG, PNG or WebP image under about 2.2 MB." });
+      const guestPhone = normalizePhone(body.phone); const isOta = OTA_SOURCES.has(source);
+      if (!isOta && !validPhone(body.phone)) return res.status(400).json({ error: "Enter a valid guest phone: 10-digit Indian mobile, or international number starting with +." });
+      if (String(body.phone || "").trim() && !validPhone(body.phone)) return res.status(400).json({ error: "Guest phone number is not valid." });
+      const guestEmail = String(body.guestEmail || "").trim().slice(0, 160);
+      if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) return res.status(400).json({ error: "Enter a valid guest email." });
+      const extra = { address: String(body.guestAddress || "").trim().slice(0, 300), city: String(body.guestCity || "").trim().slice(0, 80), state: String(body.guestState || "").trim().slice(0, 80), pin: String(body.guestPin || "").trim().slice(0, 12), emergencyName: String(body.emergencyName || "").trim().slice(0, 100), emergencyPhone: String(body.emergencyPhone || "").trim().slice(0, 30), idType: ID_TYPES.has(String(body.idType || "")) ? String(body.idType) : null, idLast4: String(body.idNumberLast4 || "").replace(/\D/g, "").slice(-4), bedNumber: String(body.bedNumber || "").trim().slice(0, 40), promoOptIn: body.promoOptIn === true }; const guestDob = validDob(body.dateOfBirth); if (guestDob === undefined) return res.status(400).json({ error: "Enter a valid date of birth." }); const existingGuest = guestPhone ? await findGuest(db, guestPhone) : null; const idPhoto = body.idPhoto && typeof body.idPhoto === "object" ? body.idPhoto : null; const idImage = idPhoto ? String(idPhoto.imageBase64 || "").trim() : ""; const idMime = idPhoto ? String(idPhoto.mimeType || "image/jpeg").trim().toLowerCase() : ""; if (!isOta && !idImage && !(existingGuest && existingGuest.id_photo_reference)) return res.status(400).json({ error: "ID photo is required for offline / walk-in bookings. Please add the guest ID photo before saving." }); if (idImage && (!["image/jpeg", "image/png", "image/webp"].includes(idMime) || !/^[A-Za-z0-9+/=]+$/.test(idImage) || idImage.length > 3000000)) return res.status(400).json({ error: "ID photo must be a JPEG, PNG or WebP image under about 2.2 MB." });
       const bookingId = crypto.randomUUID();
       const reference = `AWR-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
       const client = await db.connect();
       try {
         await client.query("BEGIN");
-        for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${day}:${["cooler","ac","twoBhk"].includes(stayType) ? "private_rooms" : stayType}`]);
+        for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, stayType)]);
         for (const day of dayList) {
           const availability = await availabilityForDay(client, day, stayType);
           if (availability.remaining < quantity) {
@@ -267,14 +322,14 @@ async function handleReport(db, req, res) {
           }
         }
         await client.query(
-          `INSERT INTO awara_bookings(id,reference,stay_type,check_in,check_out,quantity,guest_count,guest_name,phone,note,source,status,amount_inr,payment_method)
-           VALUES($1::uuid,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,'confirmed',$12,$13)`,
-          [bookingId, reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "OTA / offline guest").trim().slice(0,100), String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), source, totalAmount, amountPaid ? paymentMethod : null],
+          `INSERT INTO awara_bookings(id,reference,stay_type,check_in,check_out,quantity,guest_count,guest_name,guest_email,phone,note,source,status,amount_inr,payment_method,guest_address,guest_city,guest_state,guest_pin,emergency_name,emergency_phone,id_type,id_number_last4,bed_number)
+           VALUES($1::uuid,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,'confirmed',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+          [bookingId, reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "OTA / offline guest").trim().slice(0,100), guestEmail, String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), source, totalAmount, amountPaid ? paymentMethod : null, extra.address, extra.city, extra.state, extra.pin, extra.emergencyName, extra.emergencyPhone, extra.idType, extra.idLast4, extra.bedNumber],
         );
-        let idReference = existingGuest ? existingGuest.id_photo_reference : null; if (idImage) { await client.query("INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4)", [reference, String(idPhoto.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg", idMime, idImage]); idReference = reference; } if (guestPhone.length === 10) await upsertGuest(client, { phone: guestPhone, name: String(body.guestName || "").trim(), email: String(body.guestEmail || "").trim(), dateOfBirth: guestDob, idPhotoReference: idReference });
+        let idReference = existingGuest ? existingGuest.id_photo_reference : null; if (idImage) { await client.query("INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4) ON CONFLICT (booking_reference) DO UPDATE SET file_name=EXCLUDED.file_name, mime_type=EXCLUDED.mime_type, image_data=EXCLUDED.image_data, uploaded_at=now()", [reference, String(idPhoto.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg", idMime, idImage]); idReference = reference; } if (validIndianPhone(guestPhone)) await upsertGuest(client, { phone: guestPhone, name: String(body.guestName || "").trim(), email: guestEmail, dateOfBirth: guestDob, idPhotoReference: idReference, promoOptIn: extra.promoOptIn, address: extra.address, city: extra.city });
         let receipt = null;
         if (amountPaid > 0) receipt = await insertPayment(client, { bookingId, totalAmount, amountPaid, method: paymentMethod, note: "Initial payment" });
-        await client.query("COMMIT");
+        audit(db, req, role, "manual-booking", reference, source); await client.query("COMMIT");
         return res.status(201).json({ reference, status: "confirmed", receipt });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
@@ -296,7 +351,7 @@ async function handleReport(db, req, res) {
           await client.query("ROLLBACK");
           return res.status(409).json({ error: "This request is no longer awaiting manual confirmation." });
         }
-        const payments = await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [booking.id]);
+        const payments = await client.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [booking.id]);
         const paidTotal = Number(payments.rows[0].paid);
         const minimumAdvance = Math.ceil(Number(booking.amountInr || 0) * 0.25);
         if (!minimumAdvance || paidTotal < minimumAdvance) {
@@ -304,7 +359,7 @@ async function handleReport(db, req, res) {
           return res.status(409).json({ error: `Record and verify at least ₹${minimumAdvance.toLocaleString("en-IN")} before confirming this booking.` });
         }
         const dayList = isoDays(booking.checkIn, booking.checkOut);
-        for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${day}:${["cooler","ac","twoBhk"].includes(booking.stayType) ? "private_rooms" : booking.stayType}`]);
+        for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, booking.stayType)]);
         for (const day of dayList) {
           if (booking.stayType === "twoBhk") {
             const physical = await client.query(
@@ -386,14 +441,74 @@ async function handleReport(db, req, res) {
       } finally { client.release(); }
     }
     if (body.action === "cancel") {
+      if (!ownerOnly()) return res.status(403).json({ error: "Cancelling a booking is owner-only." });
       const reference = String(body.reference || "").trim();
+      const paidRow = await db.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments p JOIN awara_bookings b ON b.id=p.booking_id WHERE b.reference=$1", [reference]);
+      const paidTotal = Math.max(0, Number(paidRow.rows[0].paid) || 0);
       const result = await db.query(
-        `UPDATE awara_bookings SET status='cancelled', updated_at=now()
+        `UPDATE awara_bookings SET status='cancelled', refund_due_inr=$2, updated_at=now()
           WHERE reference=$1 AND (status IN ('awaiting_staff','pending_payment','expired') OR (status='confirmed' AND source <> 'website' AND payment_capture_id IS NULL))
-          RETURNING reference`, [reference],
+          RETURNING reference`, [reference, paidTotal],
       );
       if (!result.rowCount) return res.status(409).json({ error: "Paid online bookings need payment review before cancellation. Check the payment provider first." });
-      return res.status(200).json({ reference, status: "cancelled" });
+      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]);
+      audit(db, req, role, "cancel", reference, "refundDue=" + paidTotal);
+      return res.status(200).json({ reference, status: "cancelled", paidTotal, refundDue: paidTotal });
+    }
+    if (body.action === "record-refund") {
+      if (!ownerOnly()) return res.status(403).json({ error: "Recording a refund is owner-only." });
+      const reference = String(body.reference || "").trim(); const amount = Number(body.amount); const method = String(body.method || "upi");
+      if (!Number.isFinite(amount) || amount <= 0 || !PAYMENT_METHODS.has(method)) return res.status(400).json({ error: "Enter a valid refund amount and method." });
+      const found = await db.query("SELECT id FROM awara_bookings WHERE reference=$1", [reference]);
+      if (!found.rows.length) return res.status(404).json({ error: "Booking not found." });
+      const paidRow = await db.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments WHERE booking_id=$1::uuid", [found.rows[0].id]);
+      if (amount > Number(paidRow.rows[0].paid)) return res.status(400).json({ error: "Refund cannot exceed the amount paid." });
+      const seq = await db.query("SELECT nextval('awara_receipt_sequence')::text AS value");
+      const receiptNumber = `AWR-${new Date().getFullYear()}-${String(seq.rows[0].value).padStart(6, "0")}`;
+      await db.query("INSERT INTO awara_payments(booking_id,receipt_number,amount_inr,method,kind,note) VALUES($1::uuid,$2,$3,$4,'refund',$5)", [found.rows[0].id, receiptNumber, amount, method, String(body.note || "Refund").slice(0, 240)]);
+      await db.query("UPDATE awara_bookings SET refund_due_inr=GREATEST(refund_due_inr-$2,0), updated_at=now() WHERE reference=$1", [reference, amount]);
+      audit(db, req, role, "record-refund", reference, "amount=" + amount);
+      return res.status(201).json({ ok: true, reference, receiptNumber, amount });
+    }
+    if (body.action === "delete-booking") {
+      if (!ownerOnly()) return res.status(403).json({ error: "Deleting a booking is owner-only." });
+      const reference = String(body.reference || "").trim();
+      const found = await db.query("SELECT id, status FROM awara_bookings WHERE reference=$1", [reference]);
+      if (!found.rows.length) return res.status(404).json({ error: "Booking not found." });
+      if (!["cancelled","expired"].includes(found.rows[0].status)) return res.status(409).json({ error: "Only cancelled or expired bookings can be deleted. Cancel it first." });
+      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]);
+      await db.query("DELETE FROM awara_payments WHERE booking_id=$1::uuid", [found.rows[0].id]);
+      await db.query("DELETE FROM awara_bookings WHERE id=$1::uuid", [found.rows[0].id]);
+      audit(db, req, role, "delete-booking", reference, "");
+      return res.status(200).json({ ok: true, reference, deleted: true });
+    }
+    if (body.action === "update-booking") {
+      const reference = String(body.reference || "").trim();
+      const stayType = String(body.stayType || ""); const dayList = isoDays(String(body.checkIn || ""), String(body.checkOut || ""));
+      const quantity = Number(body.quantity); const guestCount = Number(body.guestCount || quantity);
+      const totalAmount = Number(body.totalAmount);
+      const guestLimit = { hall: 4, fourBed: 4, eightBed: 8, cooler: 2, ac: 3, twoBhk: 8 }[stayType];
+      if (!TYPES.has(stayType) || !dayList.length || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CAPACITY[stayType] || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > guestLimit || (["hall","eightBed"].includes(stayType) && guestCount > quantity) || (["cooler","ac","twoBhk","fourBed"].includes(stayType) && quantity !== 1) || !Number.isFinite(totalAmount) || totalAmount < 0) return res.status(400).json({ error: "Check the dates, accommodation, guest count and total." });
+      if (String(body.phone || "").trim() && !validPhone(body.phone)) return res.status(400).json({ error: "Guest phone number is not valid." });
+      const guestEmail = String(body.guestEmail || "").trim().slice(0, 160);
+      if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) return res.status(400).json({ error: "Enter a valid guest email." });
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        const found = await client.query("SELECT id, status FROM awara_bookings WHERE reference=$1 FOR UPDATE", [reference]);
+        if (!found.rows.length || ["cancelled","expired"].includes(found.rows[0].status)) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This booking cannot be edited." }); }
+        for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, stayType)]);
+        for (const day of dayList) {
+          const avail = await client.query("SELECT COALESCE(i.capacity,$3::int)::int AS capacity, COALESCE(i.blocked,0)::int AS blocked, COALESCE(SUM(b.quantity),0)::int AS booked FROM (SELECT $1::date AS d) x LEFT JOIN awara_inventory i ON i.stay_date=x.d AND i.stay_type=$2 LEFT JOIN awara_bookings b ON b.id<>$4::uuid AND b.status IN ('awaiting_staff','pending_payment','confirmed') AND (b.expires_at IS NULL OR b.expires_at>now()) AND b.check_in<=x.d AND b.check_out>x.d AND (b.stay_type=$2 OR ($2='twoBhk' AND b.stay_type IN ('cooler','ac')) OR ($2 IN ('cooler','ac') AND b.stay_type='twoBhk')) GROUP BY i.capacity,i.blocked", [day, stayType, DEFAULT_CAPACITY[stayType], found.rows[0].id]);
+          const row = avail.rows[0];
+          if (row.capacity - row.blocked - row.booked < quantity) { await client.query("ROLLBACK"); return res.status(409).json({ error: `Inventory is already full on ${day}.` }); }
+        }
+        await client.query(`UPDATE awara_bookings SET stay_type=$2, check_in=$3::date, check_out=$4::date, quantity=$5, guest_count=$6, guest_name=$7, guest_email=$8, phone=$9, note=$10, amount_inr=$11, guest_address=$12, guest_city=$13, bed_number=$14, id_number_last4=$15, updated_at=now() WHERE reference=$1`,
+          [reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "").trim().slice(0,100), guestEmail, String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), totalAmount, String(body.guestAddress || "").trim().slice(0,300), String(body.guestCity || "").trim().slice(0,80), String(body.bedNumber || "").trim().slice(0,40), String(body.idNumberLast4 || "").replace(/\D/g,"").slice(-4)]);
+        audit(db, req, role, "update-booking", reference, "");
+        await client.query("COMMIT");
+        return res.status(200).json({ ok: true, reference });
+      } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; } finally { client.release(); }
     }
     return res.status(400).json({ error: "Choose a supported staff action." });
   } catch (error) {

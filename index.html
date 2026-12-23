@@ -143,7 +143,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
 .advline{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);color:var(--gold);font-weight:700}.wa-book{margin-left:10px}.sticky-book{display:none}@media(max-width:720px){.sticky-book{display:block;position:fixed;left:16px;right:16px;bottom:76px;z-index:60;text-align:center;background:var(--gold);color:#171106;padding:14px 18px;border-radius:12px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.45)}.sticky-book.hide{display:none}.wa-book{margin:10px 0 0}}</style>
 
 <link rel="canonical" href="https://www.awarahostels.com/">
-<meta property="og:type" content="website"><meta property="og:title" content="Awara Hostels &amp; Dormitory | Chowk, Lucknow"><meta property="og:description" content="Final discounted dormitory and private room tariffs in Chowk, Lucknow, close to KGMU. Check dates and book online."><meta property="og:url" content="https://www.awarahostels.com/"><meta property="og:image" content="https://www.awarahostels.com/awara-hostels-poster.jpg"><meta name="robots" content="index,follow,max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:title" content="Awara Hostels &amp; Dormitory | Chowk, Lucknow"><meta property="og:description" content="Final discounted dormitory and private room tariffs in Chowk, Lucknow, close to KGMU. Check dates and book online."><meta property="og:url" content="https://www.awarahostels.com/"><meta property="og:image" content="https://www.awarahostels.com/awara-hostels-poster.jpg"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="icon" href="/awara-logo.jpg">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.awarahostels.com/#website","url":"https://www.awarahostels.com/","name":"Awara Hostels & Dormitory","publisher":{"@id":"https://www.awarahostels.com/#hostel"}},{"@type":"WebPage","@id":"https://www.awarahostels.com/#webpage","url":"https://www.awarahostels.com/","name":"Awara Hostels & Dormitory | Budget Stay near KGMU, Chowk, Lucknow","description":"Clean, safe and homely dormitory accommodation in Chowk, Lucknow, near KGMU. Check dates and book online.","isPartOf":{"@id":"https://www.awarahostels.com/#website"},"about":{"@id":"https://www.awarahostels.com/#hostel"}},{"@type":["Hostel","LodgingBusiness"],"@id":"https://www.awarahostels.com/#hostel","name":"Awara Hostels & Dormitory","url":"https://www.awarahostels.com/","image":["https://www.awarahostels.com/awara-logo.jpg","https://www.awarahostels.com/dormitory-ac-bunk-beds.jpg","https://www.awarahostels.com/dormitory-bunk-beds-curtains.jpg"],"telephone":"+91-522-4738695","email":"info@awarahostels.com","address":{"@type":"PostalAddress","streetAddress":"2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk","addressLocality":"Lucknow","postalCode":"226003","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"sameAs":["https://www.instagram.com/awarahostels2019/","https://www.facebook.com/awarahostel2019"],"amenityFeature":[{"@type":"LocationFeatureSpecification","name":"Free Wi-Fi","value":true},{"@type":"LocationFeatureSpecification","name":"24-hour hot water","value":true},{"@type":"LocationFeatureSpecification","name":"CCTV surveillance","value":true},{"@type":"LocationFeatureSpecification","name":"Secure lockers","value":true},{"@type":"LocationFeatureSpecification","name":"Kitchen and fridge","value":true},{"@type":"LocationFeatureSpecification","name":"Washing machine","value":true},{"@type":"LocationFeatureSpecification","name":"Power backup","value":true},{"@type":"LocationFeatureSpecification","name":"RO drinking water","value":true}]}]}</script>
 <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
 </head>
@@ -253,6 +253,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     <div class="book">
       <div class="card">
         <form id="bf" class="bf" novalidate>
+          <label class="hidden" aria-hidden="true">Website<input type="text" id="hp-website" tabindex="-1" autocomplete="off"></label>
           <label>Check-in <span class="req" aria-hidden="true">*</span><input type="date" id="ci" required></label>
           <label>Check-out <span class="req" aria-hidden="true">*</span><input type="date" id="co" required></label>
           <p class="note full" id="availability-status" role="status" aria-live="polite">Choose dates and accommodation to check availability.</p><p class="err full" id="form-hint" role="alert"></p>
@@ -353,7 +354,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
-  var ci=$('ci'),co=$('co'),beds=$('beds'),guests=$('guests'),stayType=$('stayType');
+  var ci=$('ci'),co=$('co'),beds=$('beds'),guests=$('guests'),stayType=$('stayType'); window.__awaraFormStartedAt=Date.now();
   var rates={hall:250,fourBed:1499,eightBed:400,cooler:999,ac:1500,twoBhk:2999};
   var bedLimits={hall:4,eightBed:8},guestLimits={fourBed:4,cooler:2,ac:3,twoBhk:8};
   var liveAvailability=null,availabilityKey='',availabilityTimer=null,availabilityRequest=0,checkingAvailability=false;
@@ -372,7 +373,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     var remaining=liveAvailability.reduce(function(min,row){return Math.min(min,Number(row.remaining)||0)},Infinity);
     if(remaining<=0){status.textContent='Nothing is available to book online for every night of this stay. Try different dates or message us on WhatsApp (+91 89330 13188) — we may still be able to help.';return}
     if(isDorm()){
-      beds.max=Math.min(bedLimits[type],remaining);
+      beds.max=Math.max(1,Math.min(bedLimits[type],remaining)); if(parseInt(beds.value,10)<1)beds.value=1;
       $('qty-title').textContent='Number of beds (up to '+beds.max+' online) *';
       status.textContent='Available for every selected night: '+remaining+' bed'+(remaining===1?'':'s')+' left to book online. Need more beds? Message us on WhatsApp (+91 89330 13188).';
     }else{
@@ -404,10 +405,10 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     if(ci.value){var d=new Date(parse(ci.value)+864e5);var m=d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');co.min=m;}
     var dorm=isDorm(),n=nights(),type=stayType.value,b=dorm?Math.max(1,parseInt(beds.value,10)||1):1,g=dorm?0:Math.max(1,parseInt(guests.value,10)||1),rate=rates[type]||0,unit=dorm?'bed':'room';
     if(type==='twoBhk'&&g>=6)rate=3500;
-    beds.max=Math.min(bedLimits[type]||1,availabilityKey===selectedAvailabilityKey()&&liveAvailability?liveAvailability.reduce(function(min,row){return Math.min(min,Number(row.remaining)||0)},Infinity):bedLimits[type]||1);
+    var remainingNow=availabilityKey===selectedAvailabilityKey()&&liveAvailability?liveAvailability.reduce(function(min,row){return Math.min(min,Number(row.remaining)||0)},Infinity):(bedLimits[type]||1); beds.max=Math.max(1,Math.min(bedLimits[type]||1,remainingNow)); if(parseInt(beds.value,10)<1)beds.value=1;
     var hint=$('form-hint');if(hint)hint.textContent='';
     if(ci.value&&co.value&&n<1&&hint)hint.textContent='Check-out must be after check-in. Please choose a later check-out date.';
-    if(dorm&&parseInt(beds.value,10)>beds.max){beds.value=beds.max;if(hint)hint.textContent='Only '+beds.max+' bed'+(beds.max===1?'':'s')+' can be booked online for these dates. For a larger group, message us on WhatsApp (+91 89330 13188).'}
+    if(dorm&&remainingNow>0&&parseInt(beds.value,10)>beds.max){beds.value=beds.max;if(hint)hint.textContent='Only '+beds.max+' bed'+(beds.max===1?'':'s')+' can be booked online for these dates. For a larger group, message us on WhatsApp (+91 89330 13188).'}
     var guestLimit=guestLimits[type]||1;
     guests.max=guestLimit;
     if(!dorm&&parseInt(guests.value,10)>guestLimit)guests.value=guestLimit;
@@ -439,7 +440,7 @@ footer{padding:28px 0;text-align:center;font:14px "Trebuchet MS",Arial,sans-seri
     if(!$('payer-country').value){err.textContent='Choose the country you will pay from.';return}
     if(!$('terms-consent').checked){err.textContent='Please agree to the booking terms before continuing.';return}
     var guestCount=isDorm()?b:parseInt(guests.value,10)||1;
-    var payload={stayType:stayType.value,checkIn:ci.value,checkOut:co.value,quantity:isDorm()?b:1,guests:guestCount,name:nm,email:em,phone:$('ph').value.trim(),note:$('nt').value.trim(),dormPreference:stayType.value==='hall'?$('dorm').value:'',payerCountry:$('payer-country').value};
+    var payload={stayType:stayType.value,checkIn:ci.value,checkOut:co.value,quantity:isDorm()?b:1,guests:guestCount,name:nm,email:em,phone:$('ph').value.trim(),note:$('nt').value.trim(),dormPreference:stayType.value==='hall'?$('dorm').value:'',payerCountry:$('payer-country').value,website:$('hp-website').value,startedAt:window.__awaraFormStartedAt||0};
     button.dataset.submitted='1';button.disabled=true;button.textContent='Checking dates…';
     fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'})
       .then(function(response){return response.json().then(function(data){if(!response.ok)throw new Error(data.error||'Could not create this booking.');return data})})

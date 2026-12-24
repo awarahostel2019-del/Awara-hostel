@@ -83,7 +83,8 @@
     return "Namaste " + (booking.guestName || "") + " ji, Awara Hostels & Dormitory se aapki receipt:\n" +
       (last ? "Receipt No: " + last.receiptNumber + "\n" : "") + "Booking ID: " + booking.reference + "\n" +
       (labels[booking.stayType] || booking.stayType) + " · Check-in " + fmtDate(booking.checkIn) + " (1:00 PM se) · Check-out " + fmtDate(booking.checkOut) + " (11:00 AM tak)\n" +
-      "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
+      (Number(booking.discountAmount) > 0 ? "Discount: -" + money(booking.discountAmount) + "
+" : "") + "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
       "PDF receipt ke liye reply karein, hum bhej denge. Dhanyavaad! — Team Awara, Chowk, Lucknow";
   }
   function printReceipt(booking, payment, invoice = false, existingWindow = null) {
@@ -95,7 +96,7 @@
     const nights = Math.max(1, Math.round((Date.parse(booking.checkOut + "T00:00:00Z") - Date.parse(booking.checkIn + "T00:00:00Z")) / 86400000) || 1);
     const qty = Math.max(1, Number(booking.quantity) || 1);
     const unit = ["hall","eightBed"].includes(booking.stayType) ? "bed(s)" : "room(s)";
-    const rate = total / (nights * qty);
+    const discount = Math.max(0, Number(booking.discountAmount) || 0); const gross = total + discount; const rate = gross / (nights * qty);
     const history = (booking.payments || []).filter((p) => p.kind !== "refund");
     const advance = history.length ? Number(history[0].amount) || 0 : paid;
     const paidLater = Math.max(0, paid - advance);
@@ -132,8 +133,8 @@
       <div class="cols">${col("Accommodation", labels[booking.stayType] || booking.stayType, qty + " " + unit)}${col("Check-in", fmtDate(booking.checkIn), "from 1:00 PM")}${col("Check-out", fmtDate(booking.checkOut), "by 11:00 AM")}${col("Nights", nights)}</div>
       <div class="sec">${isFinal ? "CHARGES &amp; PAYMENTS" : "CHARGES"}</div>
       <table><tr><th>Description</th><th class="r">Rate</th><th class="r">Qty</th><th class="r">Amount</th></tr>
-      <tr><td>${safe(labels[booking.stayType] || booking.stayType)} ${safe(unit)}</td><td class="r">${money(rate)}.00</td><td class="r">${qty} x ${nights} night(s)</td><td class="r">${money(total)}.00</td></tr>
-      <tr><td>Taxes</td><td class="r">-</td><td class="r">-</td><td class="r">₹0.00</td></tr>
+      <tr><td>${safe(labels[booking.stayType] || booking.stayType)} ${safe(unit)}</td><td class="r">${money(rate)}.00</td><td class="r">${qty} x ${nights} night(s)</td><td class="r">${money(gross)}.00</td></tr>
+      ${discount > 0 ? `<tr><td>Discount</td><td class="r">-</td><td class="r">-</td><td class="r">-${money(discount)}.00</td></tr>` : ""}<tr><td>Taxes</td><td class="r">-</td><td class="r">-</td><td class="r">₹0.00</td></tr>
       <tr><td><b>Total Payable</b></td><td></td><td></td><td class="r"><b>${money(total)}.00</b></td></tr>
       ${isFinal ? `<tr><td>Advance paid</td><td></td><td></td><td class="r">${money(advance)}.00</td></tr><tr><td>Paid at check-in / checkout</td><td></td><td></td><td class="r">${money(paidLater)}.00</td></tr>` : ""}
       </table>
@@ -158,7 +159,7 @@
     $("manual-type").value = booking.stayType; $("manual-bed").value = booking.bedNumber || "";
     $("manual-in").value = booking.checkIn; $("manual-out").value = booking.checkOut;
     $("manual-quantity").value = booking.quantity; $("manual-guests").value = booking.guestCount;
-    $("manual-note").value = booking.note || ""; $("manual-total").value = booking.amountInr; totalEdited = true;
+    $("manual-note").value = booking.note || ""; $("manual-discount").value = booking.discountAmount || 0; $("manual-total").value = booking.amountInr; totalEdited = true;
     $("manual-submit").textContent = "Booking update karo (" + booking.reference + ")";
     $("manual-cancel-edit").classList.remove("hidden");
     document.getElementById("manual-form").scrollIntoView({ behavior: "smooth" });
@@ -368,7 +369,7 @@
     if (editingReference) {
       status("manual-status", "Booking update ho rahi hai…");
       try {
-        await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update-booking", reference: editingReference, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, guestEmail: $("manual-email").value.trim(), phone: $("manual-phone").value, note: $("manual-note").value, totalAmount: Number($("manual-total").value), guestAddress: $("manual-address").value, guestCity: $("manual-city").value, bedNumber: $("manual-bed").value, idNumberLast4: $("manual-id-last4").value }) });
+        await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update-booking", reference: editingReference, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, guestEmail: $("manual-email").value.trim(), phone: $("manual-phone").value, note: $("manual-note").value, totalAmount: Number($("manual-total").value), discountAmount: Math.max(0, Number($("manual-discount").value) || 0), guestAddress: $("manual-address").value, guestCity: $("manual-city").value, bedNumber: $("manual-bed").value, idNumberLast4: $("manual-id-last4").value }) });
         status("manual-status", editingReference + " update ho gayi."); editingReference = ""; $("manual-submit").textContent = "Record this confirmed booking"; $("manual-cancel-edit").classList.add("hidden"); await load();
       } catch (error) { status("manual-status", error.message, true); }
       return;
@@ -377,7 +378,7 @@
     const printWindow = Number($("manual-paid").value || 0) > 0 ? window.open("", "_blank", "width=760,height=850") : null;
     try {
       const isOta = isOtaSource(); if (!isOta && !$("manual-phone").value.trim()) { status("manual-status", "Guest phone is required for offline / walk-in bookings.", true); if (printWindow) printWindow.close(); return; } const idFile = $("manual-id-photo").files[0]; if (!idFile && !savedGuestHasId && !isOta) { status("manual-status", "ID photo is required. Please add the guest ID photo before saving.", true); if (printWindow) printWindow.close(); return; } const idPhoto = idFile ? { fileName: idFile.name, mimeType: "image/jpeg", imageBase64: await resizeIdPhoto(idFile) } : null; const amountPaid = Number($("manual-paid").value || 0);
-      const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "manual-booking", guestEmail: $("manual-email").value.trim(), dateOfBirth: $("manual-dob").value || null, idPhoto, source: $("source").value, paymentMethod: $("manual-payment-mode").value, totalAmount: Number($("manual-total").value), amountPaid, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, phone: $("manual-phone").value, note: $("manual-note").value, guestAddress: $("manual-address").value, guestCity: $("manual-city").value, guestState: $("manual-state").value, guestPin: $("manual-pin").value, emergencyName: $("manual-emergency-name").value, emergencyPhone: $("manual-emergency-phone").value, idType: $("manual-id-type").value, idNumberLast4: $("manual-id-last4").value, bedNumber: $("manual-bed").value, promoOptIn: $("manual-promo-optin").checked }) });
+      const data = await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "manual-booking", guestEmail: $("manual-email").value.trim(), dateOfBirth: $("manual-dob").value || null, idPhoto, source: $("source").value, paymentMethod: $("manual-payment-mode").value, totalAmount: Number($("manual-total").value), discountAmount: Math.max(0, Number($("manual-discount").value) || 0), amountPaid, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, phone: $("manual-phone").value, note: $("manual-note").value, guestAddress: $("manual-address").value, guestCity: $("manual-city").value, guestState: $("manual-state").value, guestPin: $("manual-pin").value, emergencyName: $("manual-emergency-name").value, emergencyPhone: $("manual-emergency-phone").value, idType: $("manual-id-type").value, idNumberLast4: $("manual-id-last4").value, bedNumber: $("manual-bed").value, promoOptIn: $("manual-promo-optin").checked }) });
       status("manual-status", `Saved as ${data.reference}; dates are reserved${data.receipt ? ` and receipt ${data.receipt.receiptNumber} is ready` : ""}.`); $("from-date").value = $("manual-in").value; $("to-date").value = $("manual-out").value; await load();
       if ($("manual-id-photo").files[0]) { $("manual-id-photo").value = ""; $("manual-id-preview").classList.add("hidden"); }
       if (data.receipt) { const booking = bookings.find((b) => b.reference === data.reference) || { reference:data.reference, guestName:$("manual-name").value, phone:$("manual-phone").value, stayType:$("manual-type").value, checkIn:$("manual-in").value, checkOut:$("manual-out").value, guestCount:Number($("manual-guests").value), source:$("source").value, amountInr:Number($("manual-total").value), paidTotal:Number($("manual-paid").value), payments:[] }; if (printWindow) printReceipt(booking,data.receipt,false,printWindow); else status("manual-status", "Booking saved. Allow pop-ups to print the receipt."); }
@@ -393,14 +394,14 @@
     updateEstimate();
   });
   $("manual-total").addEventListener("input", () => { totalEdited = true; });
-  function updateEstimate() { if (totalEdited && !editingReference) return;
+  function updateEstimate() { totalEdited = false;
     const nights = Math.max(1, Math.round((Date.parse(`${$("manual-out").value}T00:00:00Z`) - Date.parse(`${$("manual-in").value}T00:00:00Z`))/86400000));
     const type = $("manual-type").value;
     const nightly = type === "twoBhk" && Number($("manual-guests").value) > 5 ? 3500 : rates[type];
     const quantity = ["hall","eightBed"].includes(type) ? Number($("manual-quantity").value || 1) : 1;
-    $("manual-total").value = String(nightly * nights * quantity);
+    const gross = nightly * nights * quantity; const discount = Math.min(gross, Math.max(0, Number($("manual-discount").value) || 0)); $("manual-total").value = String(gross - discount); const hint = $("manual-estimate"); if (hint) hint.textContent = money(nightly) + " × " + quantity + " × " + nights + " night(s) = " + money(gross) + (discount > 0 ? " − discount " + money(discount) + " = " + money(gross - discount) : "");
   }
-  ["manual-in","manual-out","manual-quantity","manual-guests"].forEach((id) => $(id).addEventListener("change", updateEstimate));
+  ["manual-in","manual-out","manual-quantity","manual-guests", "manual-discount"].forEach((id) => { $(id).addEventListener("change", updateEstimate); $(id).addEventListener("input", updateEstimate); });
 
   $("inventory-type").dispatchEvent(new Event("change"));
   $("manual-type").dispatchEvent(new Event("change"));

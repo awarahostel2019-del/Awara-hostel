@@ -252,3 +252,40 @@ legend{font-weight:800;color:#064e4a;padding:0 8px}
   td{border-bottom:1px solid #f0e2b6!important;padding:8px!important;white-space:pre-wrap;overflow-wrap:anywhere}
   td button{margin:4px 4px 4px 0}
 }
+
+
+/* Refining 2026-12-24: one Awara teal-gold theme, compact boxes, tidy mobile */
+:root{--aw-teal:#064e4a;--aw-teal2:#0a7a6e;--aw-gold:#d9a62e;--aw-cream:#fffdf5}
+html,body{overflow-x:hidden}
+body{font-size:14px!important;line-height:1.45}
+.card,section.card,.panel{padding:12px!important;border-radius:12px!important}
+h1{font-size:21px!important}h2{font-size:17px!important}h3{font-size:15px!important}
+label{font-size:13px!important;font-weight:700!important;color:var(--aw-teal)!important;margin-bottom:3px!important}
+input,select,textarea{font-size:14px!important;padding:8px 10px!important;border-radius:9px!important;max-width:100%;box-sizing:border-box}
+button:not(.aw-nav button):not(.hk-chip){font-size:13.5px!important;padding:8px 13px!important;border-radius:9px!important;min-height:38px}
+.aw-nav button{font-size:13px!important;padding:7px 10px!important;border-radius:9px!important}
+.dashboard-grid,.kpi,.stats{gap:8px!important}
+.dashboard-card,.kpi>div,.stat{background:linear-gradient(135deg,var(--aw-teal2),var(--aw-teal))!important;border:1px solid rgba(217,166,46,.65)!important;border-radius:12px!important;padding:10px!important;box-shadow:0 2px 8px rgba(6,78,74,.18)!important}
+.dashboard-card:nth-child(even),.kpi>div:nth-child(even),.stat:nth-child(even){background:linear-gradient(135deg,#0b6b62,#043f3a)!important}
+.dashboard-card strong,.kpi strong,.stat strong,.stat b{font-size:20px!important;color:#fff6df!important;overflow-wrap:anywhere}
+.dashboard-card span,.kpi span,.stat span{font-size:12px!important;color:rgba(255,246,223,.92)!important}
+.booking-row,.booking-card,.hk-card{padding:9px 11px!important;border-radius:11px!important}
+td{font-size:13px!important;padding:6px 8px!important}
+:focus-visible{outline:2px solid var(--aw-gold)!important;outline-offset:2px}
+@media(max-width:860px){
+  body{font-size:14px!important}
+  main{padding-left:10px!important;padding-right:10px!important}
+  .dashboard-grid,.kpi,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .dashboard-card,.kpi>div,.stat{padding:9px!important;min-width:0}
+  .dashboard-card strong,.kpi strong,.stat strong{font-size:18px!important}
+  input,select,textarea{font-size:16px!important;width:100%}
+  button:not(.aw-nav button):not(.hk-chip){min-height:42px}
+  .aw-nav{gap:6px!important}
+  .aw-nav button{flex:1 1 auto;text-align:center}
+  #report-form label{min-width:0;flex:1 1 140px}
+  img{max-width:100%;height:auto}
+}
+@media(max-width:420px){.dashboard-grid,.kpi,.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}h1{font-size:19px!important}}
+
+.dashboard-card:nth-child(n),.kpi>div:nth-child(n),.stat:nth-child(n){background:linear-gradient(135deg,#0a7a6e,#064e4a)!important}
+.dashboard-card:nth-child(2n),.kpi>div:nth-child(2n),.stat:nth-child(2n){background:linear-gradient(135deg,#0b6b62,#043f3a)!important}

@@ -142,7 +142,7 @@ async function handleReport(db, req, res) {
         const rows = await client.query(
           `SELECT id, reference, stay_type AS "stayType", check_in::text AS "checkIn", check_out::text AS "checkOut",
                   quantity, guest_count AS "guestCount", guest_name AS "guestName", guest_email AS "guestEmail", phone, note,
-                  source, status, payer_country AS "payerCountry", amount_inr AS "amountInr", amount_usd AS "amountUsd", payment_provider AS "paymentProvider", payment_method AS "paymentMethod",
+                  source, status, payer_country AS "payerCountry", amount_inr AS "amountInr", COALESCE(discount_inr,0) AS "discountAmount", amount_usd AS "amountUsd", payment_provider AS "paymentProvider", payment_method AS "paymentMethod",
                   payment_capture_id AS "captureId", expires_at AS "expiresAt", created_at AS "createdAt",
                   stay_status AS "stayStatus", id_type AS "idType", (id_verified_at IS NOT NULL) AS "idVerified",
                    guest_address AS "guestAddress", guest_city AS "guestCity", guest_state AS "guestState", guest_pin AS "guestPin",

@@ -1,42 +1,43 @@
 # Awara Hostels & Dormitory
 
-> Public information about dormitory accommodation in Chowk, Lucknow, near KGMU.
+> Public information about dormitory and family-room accommodation in Chowk, Lucknow, near KGMU.
 
-- Website: https://awarahostels.com/
-- About: https://awarahostels.com/about.html
-- Contact: https://awarahostels.com/contact.html
-- Booking and stay information: https://awarahostels.com/terms.html
-- Privacy policy: https://awarahostels.com/privacy.html
-- International guest payment help: https://awarahostels.com/contact.html
-- Human-readable Markdown: https://awarahostels.com/awara-hostels.md
-- Read-only MCP endpoint: https://awarahostels.com/api/mcp
-- MCP Server Card: https://awarahostels.com/.well-known/mcp/server-card.json
+- Website: https://www.awarahostels.com/
+- Dormitory: https://www.awarahostels.com/dormitory-in-lucknow.html
+- Private rooms: https://www.awarahostels.com/private-rooms-in-lucknow.html
+- About: https://www.awarahostels.com/about.html
+- Contact: https://www.awarahostels.com/contact.html
+- Booking and stay information: https://www.awarahostels.com/terms.html
+- Privacy policy: https://www.awarahostels.com/privacy.html
+- Human-readable Markdown: https://www.awarahostels.com/awara-hostels.md
+- Read-only MCP endpoint: https://www.awarahostels.com/api/mcp
+- MCP Server Card: https://www.awarahostels.com/.well-known/mcp/server-card.json
 
-## Final discounted tariffs
-- Hall Dormitory: ₹299 per bed / night
-- 4-Bed Dormitory: ₹350 per bed / night
-- 8-Bed Mixed Dormitory: ₹399 per bed / night
+## Current tariffs
+- Hall Dormitory (fan-cooled): ₹250 per bed / night
+- 8-Bed AC Dormitory: ₹400 per bed / night
+- Family Room: ₹1,499 per room / night
 - 1BHK Cooler Room: ₹999 per room / night
 - 1BHK AC Room: ₹1,500 per room / night
-- 2BHK (both 1BHK rooms): ₹2,999 per night for up to 5 guests; ₹3,500 per night for 6–8 guests (maximum 8); directly bookable when both 1BHK rooms are vacant for all requested nights
+- 2BHK (both 1BHK rooms): ₹2,999 per night for up to 5 guests; ₹3,500 per night for 6-8 guests (maximum 8); bookable only when both 1BHK rooms are vacant for all requested nights.
 
 ## Stay policies
-- Check-in: 1:00 PM – 11:00 PM (message on WhatsApp if arriving late). Check-out: by 11:00 AM.
+- Check-in: 1:00 PM - 11:00 PM (message on WhatsApp if arriving late). Check-out: by 11:00 AM.
 - Cancellation: free cancellation with 100% refund of advance until 24 hours before check-in time; after that and for no-shows, the first night is charged.
 - Listed prices are the amount payable; no extra taxes are added at checkout.
 - Advance: domestic direct bookings pay at least 25% via PayU to confirm, balance at check-in by cash/UPI/card. International guests pay in full via PayPal. If payment fails, guests should message on WhatsApp.
-- ID: every guest needs Aadhaar, driving licence, voter ID or passport. PAN card is not valid ID. Foreign guests need passport with valid Indian visa. Local (Lucknow) ID is not accepted.
+- ID: every guest needs Aadhaar, driving licence, voter ID or passport. PAN card is not valid ID. Foreign guests need a passport with a valid Indian visa. Local (Lucknow) ID is not accepted.
 - Dormitory beds are for guests 18+. Children may stay with parents in private/family rooms. Unmarried couples welcome with valid ID. Large male-only groups are not accepted; message before booking as a group.
 - 2BHK stays need staff confirmation that both 1BHK rooms are vacant for every night.
 
 ## Important booking note
 Website bookings check availability for the selected dates and are confirmed after the required payment is verified. PayPal.Me (https://paypal.me/awara888) remains a manual international-payment fallback and does not by itself confirm a website booking.
 
-The private staff desk is at https://awarahostels.com/staff.html and requires staff sign-in. It is intended for staff to adjust website capacity, record offline/OTA bookings, review site bookings and review online bookings.
+The private staff desk is at https://www.awarahostels.com/staff.html and requires staff sign-in. It is not a public booking page.
 
 ## Contact
-Phone: +91 522 4738695  
-WhatsApp: +91 89330 13188  
-Email: awarahostel2019@email.com
-
-Address: 2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003, Uttar Pradesh, India.
+Phone: +91 91253 13888
+Landline: 0522-4738695
+WhatsApp: +91 89330 13188
+Email: info@awarahostels.com
+Address: 2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003, Uttar Pradesh, India

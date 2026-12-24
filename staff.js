@@ -17,10 +17,17 @@
   function td(row, value) { const cell = document.createElement("td"); cell.textContent = value == null ? "" : String(value); row.appendChild(cell); return cell; }
   function pill(row, value) { const cell = document.createElement("td"); const tag = document.createElement("span"); tag.className = `pill ${String(value || "").replace(/[^a-z_]/g,"")}`; tag.textContent = value || "—"; cell.appendChild(tag); row.appendChild(cell); return cell; }
   async function api(path, options = {}) {
-    const response = await fetch(path, { cache: "no-store", ...options, headers: { Authorization: `Bearer ${staffKey}`, ...(options.headers || {}) } });
+    let response;
+    try { response = await fetch(path, { cache: "no-store", ...options, headers: { Authorization: `Bearer ${staffKey}`, ...(options.headers || {}) } }); }
+    catch { throw Object.assign(new Error("Internet/server se connection nahi ho paya. Connection check karke dobara try karo."), { status: 0 }); }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "The booking desk could not complete that action.");
+    if (!response.ok) throw Object.assign(new Error(data.error || "The booking desk could not complete that action."), { status: response.status, retryAfterSeconds: data.retryAfterSeconds });
     return data;
+  }
+  function loginErrorText(error) {
+    if (error && error.status === 429) { const mins = Math.max(1, Math.ceil(Number(error.retryAfterSeconds || 900) / 60)); return "Bahut baar galat staff key try ho gayi hai, isliye login kuch der ke liye band hai. Kareeb " + mins + " minute baad sahi key se dobara try karo."; }
+    if (error && error.status === 401) return "Staff key galat hai. Key dobara check karke dalo — aage-peeche space na ho.";
+    return (error && error.message) || "Login nahi ho paya. Dobara try karo.";
   }
   function setDefaults() {
     const today = localIso(new Date());
@@ -60,8 +67,8 @@
       show("pending-count", pending); show("confirmed-count", confirmed); show("booking-count", bookings.length);
       status("main-status", `Updated just now · ${data.inventory.length} night/type rows`);
     } catch (error) {
-      if (/staff sign-in/i.test(error.message)) signOut();
-      status("main-status", error.message, true);
+      if (error.status === 401 || error.status === 429 || /staff sign-in/i.test(error.message)) { signOut(loginErrorText(error)); }
+      else status("main-status", error.message, true);
     } finally { loading = false; }
   }
   function renderInventory(rows) {
@@ -83,8 +90,7 @@
     return "Namaste " + (booking.guestName || "") + " ji, Awara Hostels & Dormitory se aapki receipt:\n" +
       (last ? "Receipt No: " + last.receiptNumber + "\n" : "") + "Booking ID: " + booking.reference + "\n" +
       (labels[booking.stayType] || booking.stayType) + " · Check-in " + fmtDate(booking.checkIn) + " (1:00 PM se) · Check-out " + fmtDate(booking.checkOut) + " (11:00 AM tak)\n" +
-      (Number(booking.discountAmount) > 0 ? "Discount: -" + money(booking.discountAmount) + "
-" : "") + "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
+      (Number(booking.discountAmount) > 0 ? "Discount: -" + money(booking.discountAmount) + "\n" : "") + "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
       "PDF receipt ke liye reply karein, hum bhej denge. Dhanyavaad! — Team Awara, Chowk, Lucknow";
   }
   function printReceipt(booking, payment, invoice = false, existingWindow = null) {
@@ -345,15 +351,26 @@
   $("id-photo-close").addEventListener("click", () => { $("id-photo-modal").hidden = true; $("id-photo-img").removeAttribute("src"); });
   $("id-photo-reupload").addEventListener("click", () => { if (idPhotoReference) pickIdPhoto(idPhotoReference); });
   $("id-photo-modal").addEventListener("click", (event) => { if (event.target === $("id-photo-modal")) $("id-photo-close").click(); });
-  function signOut() { staffKey = ""; sessionStorage.removeItem(KEY_NAME); $("desk").classList.add("hidden"); $("signed-label").classList.add("hidden"); $("signin").classList.remove("hidden"); $("staff-key").value = ""; }
+  function signOut(message) { staffKey = ""; sessionStorage.removeItem(KEY_NAME); $("desk").classList.add("hidden"); $("signed-label").classList.add("hidden"); $("signin").classList.remove("hidden"); $("staff-key").value = ""; if (message) status("login-status", message, true); }
   $("inventory-type").addEventListener("change", () => { $("capacity").max = caps[$("inventory-type").value]; $("blocked").max = caps[$("inventory-type").value]; $("capacity").value = defaultCaps[$("inventory-type").value]; $("blocked").value = 0; });
   $("login-form").addEventListener("submit", async (event) => {
-    event.preventDefault(); staffKey = $("staff-key").value;
+    event.preventDefault();
+    const entered = $("staff-key").value.trim();
+    if (!entered) { status("login-status", "Pehle staff key dalo.", true); return; }
+    staffKey = entered;
+    const button = event.target.querySelector("button[type=submit], button");
+    if (button) button.disabled = true;
+    status("login-status", "Key check ho rahi hai…");
     try {
+      await api("/api/admin-bookings?action=whoami");
       sessionStorage.setItem(KEY_NAME, staffKey);
+      status("login-status", "");
       $("signin").classList.add("hidden"); $("desk").classList.remove("hidden"); $("signed-label").classList.remove("hidden");
       await load();
-    } catch (error) { status("login-status", error.message, true); }
+    } catch (error) {
+      staffKey = ""; sessionStorage.removeItem(KEY_NAME);
+      status("login-status", loginErrorText(error), true);
+    } finally { if (button) button.disabled = false; }
   });
   $("logout").addEventListener("click", signOut);
   $("range-form").addEventListener("submit", (event) => { event.preventDefault(); load(); });

@@ -11,7 +11,7 @@ const PAYMENT_METHODS = new Set(["cash", "card", "upi", "ota", "other"]);
 const ID_TYPES = new Set(["Aadhaar card", "Driving licence", "Voter ID card", "Passport", "Other government photo ID"]);
 function keyMatches(received, expected) { if (!expected) return false; const a = Buffer.from(String(received || "")); const b = Buffer.from(String(expected)); return a.length === b.length && crypto.timingSafeEqual(a, b); }
 function authRole(req) {
-  const received = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const received = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   const ownerKey = process.env.AWARA_OWNER_KEY || "";
   if (ownerKey && keyMatches(received, ownerKey)) return "owner";
   let staffOk = false;
@@ -112,11 +112,23 @@ async function handleReport(db, req, res) {
     const db = database;
     if (!isUnsubscribe) {
       const hash = ipHash(req);
-      const fails = await db.query("SELECT COUNT(*)::int AS c FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false AND created_at > now() - interval '15 minutes'", [hash]);
-      if (fails.rows[0].c >= 10) return res.status(429).json({ error: "Too many wrong staff-key attempts. Wait 15 minutes and try again." });
       role = authRole(req);
-      await db.query("INSERT INTO awara_auth_attempts(ip_hash,success) VALUES($1,$2)", [hash, Boolean(role)]).catch(() => {});
-      if (!role) { await new Promise((r) => setTimeout(r, 350)); return res.status(401).json({ error: "Awara staff sign-in required." }); }
+      if (role) {
+        // Sahi key hamesha khulegi; purani galat tries saaf kar do taaki owner lock na ho.
+        await db.query("DELETE FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false", [hash]).catch(() => {});
+      } else {
+        const fails = await db.query("SELECT COUNT(*)::int AS c, COALESCE(EXTRACT(EPOCH FROM (MIN(created_at) + interval '15 minutes' - now())), 900)::int AS retry_after FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false AND created_at > now() - interval '15 minutes'", [hash]);
+        if (fails.rows[0].c >= 10) {
+          const retryAfterSeconds = Math.max(1, Number(fails.rows[0].retry_after) || 900);
+          res.setHeader("Retry-After", String(retryAfterSeconds));
+          return res.status(429).json({ error: "Bahut baar galat staff key try ho gayi hai. Kareeb " + Math.max(1, Math.ceil(retryAfterSeconds / 60)) + " minute baad sahi key se dobara try karo.", retryAfterSeconds });
+        }
+        // Ek login try par page kai request bhejta hai; 3 second ke andar ki duplicate
+        // galat tries ek hi ginno, warna 2 try me hi lock lag jata tha.
+        await db.query("INSERT INTO awara_auth_attempts(ip_hash,success) SELECT $1,false WHERE NOT EXISTS (SELECT 1 FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false AND created_at > now() - interval '3 seconds')", [hash]).catch(() => {});
+        await new Promise((r) => setTimeout(r, 350));
+        return res.status(401).json({ error: "Staff key galat hai. Key dobara check karke dalo." });
+      }
     }
     const ownerOnly = () => role === "owner";
     if (req.method === "GET") {

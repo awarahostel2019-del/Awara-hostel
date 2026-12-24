@@ -87,10 +87,11 @@
   function receiptWhatsAppText(booking) {
     const total = Number(booking.amountInr || 0); const paid = Number(booking.paidTotal || 0);
     const last = (booking.payments || []).filter((p) => p.kind !== "refund").slice(-1)[0];
-    return "Namaste " + (booking.guestName || "") + " ji, Awara Hostels & Dormitory se aapki receipt:\n" +
-      (last ? "Receipt No: " + last.receiptNumber + "\n" : "") + "Booking ID: " + booking.reference + "\n" +
-      (labels[booking.stayType] || booking.stayType) + " · Check-in " + fmtDate(booking.checkIn) + " (1:00 PM se) · Check-out " + fmtDate(booking.checkOut) + " (11:00 AM tak)\n" +
-      (Number(booking.discountAmount) > 0 ? "Discount: -" + money(booking.discountAmount) + "\n" : "") + "Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
+    return "Namaste " + (booking.guestName || "") + " ji, Awara Hostels & Dormitory se aapka " + (booking.stayStatus === "checked_out" ? "final invoice / receipt" : "receipt") + ":\n" +
+      (last ? "Bill No: " + last.receiptNumber + "\n" : "") + "Booking ID: " + booking.reference + "\n" +
+      (labels[booking.stayType] || booking.stayType) + (booking.bedNumber ? " - Bed/Room " + booking.bedNumber : "") + " · Check-in " + fmtDate(booking.checkIn) + " (1:00 PM se) · Check-out " + fmtDate(booking.checkOut) + " (11:00 AM tak)\n" +
+      (Number(booking.discountAmount) > 0 ? "Discount: -" + money(booking.discountAmount) + "\n" : "") + "Rate: " + money(Math.round((total + (Number(booking.discountAmount) || 0)) / Math.max(1, Math.round((Date.parse(booking.checkOut) - Date.parse(booking.checkIn)) / 86400000) || 1) / Math.max(1, Number(booking.quantity) || 1))) + " per night
+Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(Math.max(0, total - paid)) + "\n" +
       "PDF receipt ke liye reply karein, hum bhej denge. Dhanyavaad! — Team Awara, Chowk, Lucknow";
   }
   function printReceipt(booking, payment, invoice = false, existingWindow = null) {
@@ -194,7 +195,7 @@
       if (!confirm(`Confirm staff physically checked the guest’s ${types[idType]}? Only the ID type and verification status are saved here; use the ID photo button to save the photo privately.`)) return;
       payload.idType = types[idType]; payload.idVerified = true;
     }
-    try { await api("/api/admin-bookings", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) }); await load(); }
+    try { const data = await api("/api/admin-bookings", { method: "POST", headers: {"Content-Type":"application/json"}, body:JSON.stringify(payload) }); await load(); if (action === "check-out") status("main-status", data.checkoutEmailSent ? "Guest checked out. Final invoice / receipt email guest ko bhej diya gaya." : booking.guestEmail ? "Guest checked out, lekin invoice email nahi gaya. WhatsApp final invoice / receipt button se bhej dein." : "Guest checked out. Guest ka email nahi hai — WhatsApp final invoice / receipt button se bhej dein."); }
     catch (error) { status("main-status", error.message, true); }
   }
   async function recordPayment(booking) {
@@ -252,7 +253,7 @@
         if ((booking.payments || []).length) for (const payment of booking.payments) actionButton(cell, `Print ${payment.kind} receipt`, () => printReceipt(booking,payment));
         if (booking.stayStatus === "checked_out") actionButton(cell, "Print final invoice", () => printReceipt(booking,null,true));
       }
-      if (booking.phone && (booking.payments || []).length) { const wa = waLink(booking, receiptWhatsAppText(booking)); wa.className = "pill"; wa.textContent = "WhatsApp receipt"; cell.appendChild(wa); }
+      if (booking.phone && ((booking.payments || []).length || booking.stayStatus === "checked_out")) { const wa = waLink(booking, receiptWhatsAppText(booking)); wa.className = "pill"; wa.textContent = booking.stayStatus === "checked_out" ? "WhatsApp final invoice / receipt" : "WhatsApp receipt"; cell.appendChild(wa); }
       if (!["cancelled","expired"].includes(booking.status)) actionButton(cell, "Edit", () => startEdit(booking));
       if (["cancelled","expired"].includes(booking.status)) actionButton(cell, "Delete", () => deleteBooking(booking.reference), "danger");
       if (Number(booking.refundDue) > 0) actionButton(cell, "Refund " + money(booking.refundDue), () => recordRefund(booking));

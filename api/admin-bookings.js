@@ -295,7 +295,7 @@ async function handleReport(db, req, res) {
       const quantity = Number(body.quantity);
       const guestCount = Number(body.guestCount || quantity);
       const source = String(body.source || "other");
-      const totalAmount = Number(body.totalAmount);
+      const totalAmount = Number(body.totalAmount); const discountAmount = Math.max(0, Number(body.discountAmount) || 0);
       const amountPaid = Number(body.amountPaid || 0);
       const paymentMethod = String(body.paymentMethod || "");
       const guestLimit = { hall: 4, fourBed: 4, eightBed: 8, cooler: 2, ac: 3, twoBhk: 8 }[stayType];
@@ -327,7 +327,7 @@ async function handleReport(db, req, res) {
           [bookingId, reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "OTA / offline guest").trim().slice(0,100), guestEmail, String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), source, totalAmount, amountPaid ? paymentMethod : null, extra.address, extra.city, extra.state, extra.pin, extra.emergencyName, extra.emergencyPhone, extra.idType, extra.idLast4, extra.bedNumber],
         );
         let idReference = existingGuest ? existingGuest.id_photo_reference : null; if (idImage) { await client.query("INSERT INTO awara_booking_ids (booking_reference, file_name, mime_type, image_data) VALUES ($1,$2,$3,$4) ON CONFLICT (booking_reference) DO UPDATE SET file_name=EXCLUDED.file_name, mime_type=EXCLUDED.mime_type, image_data=EXCLUDED.image_data, uploaded_at=now()", [reference, String(idPhoto.fileName || "guest-id.jpg").trim().slice(0, 200) || "guest-id.jpg", idMime, idImage]); idReference = reference; } if (validIndianPhone(guestPhone)) await upsertGuest(client, { phone: guestPhone, name: String(body.guestName || "").trim(), email: guestEmail, dateOfBirth: guestDob, idPhotoReference: idReference, promoOptIn: extra.promoOptIn, address: extra.address, city: extra.city });
-        let receipt = null;
+        await client.query("UPDATE awara_bookings SET discount_inr=$2 WHERE id=$1::uuid", [bookingId, discountAmount]); let receipt = null;
         if (amountPaid > 0) receipt = await insertPayment(client, { bookingId, totalAmount, amountPaid, method: paymentMethod, note: "Initial payment" });
         audit(db, req, role, "manual-booking", reference, source); await client.query("COMMIT");
         return res.status(201).json({ reference, status: "confirmed", receipt });
@@ -486,7 +486,7 @@ async function handleReport(db, req, res) {
       const reference = String(body.reference || "").trim();
       const stayType = String(body.stayType || ""); const dayList = isoDays(String(body.checkIn || ""), String(body.checkOut || ""));
       const quantity = Number(body.quantity); const guestCount = Number(body.guestCount || quantity);
-      const totalAmount = Number(body.totalAmount);
+      const totalAmount = Number(body.totalAmount); const discountAmount = Math.max(0, Number(body.discountAmount) || 0);
       const guestLimit = { hall: 4, fourBed: 4, eightBed: 8, cooler: 2, ac: 3, twoBhk: 8 }[stayType];
       if (!TYPES.has(stayType) || !dayList.length || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CAPACITY[stayType] || !Number.isInteger(guestCount) || guestCount < 1 || guestCount > guestLimit || (["hall","eightBed"].includes(stayType) && guestCount > quantity) || (["cooler","ac","twoBhk","fourBed"].includes(stayType) && quantity !== 1) || !Number.isFinite(totalAmount) || totalAmount < 0) return res.status(400).json({ error: "Check the dates, accommodation, guest count and total." });
       if (String(body.phone || "").trim() && !validPhone(body.phone)) return res.status(400).json({ error: "Guest phone number is not valid." });
@@ -505,7 +505,7 @@ async function handleReport(db, req, res) {
         }
         await client.query(`UPDATE awara_bookings SET stay_type=$2, check_in=$3::date, check_out=$4::date, quantity=$5, guest_count=$6, guest_name=$7, guest_email=$8, phone=$9, note=$10, amount_inr=$11, guest_address=$12, guest_city=$13, bed_number=$14, id_number_last4=$15, updated_at=now() WHERE reference=$1`,
           [reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "").trim().slice(0,100), guestEmail, String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), totalAmount, String(body.guestAddress || "").trim().slice(0,300), String(body.guestCity || "").trim().slice(0,80), String(body.bedNumber || "").trim().slice(0,40), String(body.idNumberLast4 || "").replace(/\D/g,"").slice(-4)]);
-        audit(db, req, role, "update-booking", reference, "");
+        await client.query("UPDATE awara_bookings SET discount_inr=$2 WHERE reference=$1", [reference, discountAmount]); audit(db, req, role, "update-booking", reference, "");
         await client.query("COMMIT");
         return res.status(200).json({ ok: true, reference });
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; } finally { client.release(); }

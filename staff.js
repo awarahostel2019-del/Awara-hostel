@@ -354,7 +354,7 @@ Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(M
   $("id-photo-modal").addEventListener("click", (event) => { if (event.target === $("id-photo-modal")) $("id-photo-close").click(); });
   function signOut(message) { staffKey = ""; sessionStorage.removeItem(KEY_NAME); $("desk").classList.add("hidden"); $("signed-label").classList.add("hidden"); $("signin").classList.remove("hidden"); $("staff-key").value = ""; if (message) status("login-status", message, true); }
   $("inventory-type").addEventListener("change", () => { $("capacity").max = caps[$("inventory-type").value]; $("blocked").max = caps[$("inventory-type").value]; $("capacity").value = defaultCaps[$("inventory-type").value]; $("blocked").value = 0; });
-  $("login-form").addEventListener("submit", async (event) => {
+  document.addEventListener("submit", async (event) => { if (!event.target || event.target.id !== "login-form") return; event.stopPropagation();
     event.preventDefault();
     const entered = $("staff-key").value.trim();
     if (!entered) { status("login-status", "Pehle staff key dalo.", true); return; }

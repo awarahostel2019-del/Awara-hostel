@@ -3,19 +3,19 @@ const { availabilityForDay, availabilityForDays, DEFAULT_CAPACITY, MAX_CAPACITY,
 const { getAdminKey, signQuote } = require("../lib/paypal");
 const { getUsdInrRate, toUsd } = require("../lib/fx");
 const { buildReceiptPdf, sendPaymentReceiptEmail, sendGuestEmail } = require("../lib/booking-receipt");
-const { normalizePhone, validDob, publicGuest, findGuest, upsertGuest, unsubscribeToken, validUnsubscribeToken, siteOrigin, validIndianPhone, validPhone } = require("../lib/guest-profiles");
+const { normalizePhone, validDob, publicGuest, findGuest, upsertGuest, unsubscribeToken, validUnsubscribeToken, siteOrigin, validIndianPhone, validPhone } = require("../lib/guest-profiles"); const { RESET_EMAIL, verifyStaffKey, createResetToken, consumeResetToken } = require("../lib/staff-auth");
 
 const TYPES = new Set(Object.keys(MAX_CAPACITY));
 const SOURCES = new Set(["offline", "whatsapp", "booking.com", "makemytrip", "goibibo", "agoda", "hostelworld", "other"]); const OTA_SOURCES = new Set(["booking.com", "makemytrip", "goibibo", "agoda", "hostelworld"]);
 const PAYMENT_METHODS = new Set(["cash", "card", "upi", "ota", "other"]);
 const ID_TYPES = new Set(["Aadhaar card", "Driving licence", "Voter ID card", "Passport", "Other government photo ID"]);
 function keyMatches(received, expected) { if (!expected) return false; const a = Buffer.from(String(received || "")); const b = Buffer.from(String(expected)); return a.length === b.length && crypto.timingSafeEqual(a, b); }
-function authRole(req) {
+async function authRole(req) {
   const received = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   const ownerKey = process.env.AWARA_OWNER_KEY || "";
   if (ownerKey && keyMatches(received, ownerKey)) return "owner";
   let staffOk = false;
-  try { staffOk = getAdminKey(req); } catch { staffOk = false; }
+  try { staffOk = await verifyStaffKey(received); } catch { staffOk = false; }
   if (staffOk) return ownerKey ? "staff" : "owner"; // backward compatible until AWARA_OWNER_KEY is set
   return null;
 }
@@ -104,7 +104,7 @@ async function handleReport(db, req, res) {
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     return res.status(204).end();
   }
-  const isUnsubscribe = req.method === "GET" && req.query && req.query.action === "unsubscribe";
+  const isUnsubscribe = req.method === "GET" && req.query && req.query.action === "unsubscribe"; if (req.method === "POST" && req.query && (req.query.action === "request-reset" || req.query.action === "reset-key")) { try { const body = req.body || {}; if (req.query.action === "request-reset") { const created = await createResetToken(); if (created.token) { const link = siteOrigin() + "/staff.html?reset=" + encodeURIComponent(created.token); const outcome = await sendGuestEmail({ to: RESET_EMAIL, subject: "Awara staff key reset link", text: ["Namaste,", "", "Awara staff dashboard ki key reset karne ke liye ye link kholo:", "", link, "", "Ye link 30 minute mein expire ho jayega aur sirf ek baar chalega. Link kholkar nayi key set karo.", "", "Agar aapne ye reset nahi manga tha to is email ko ignore karo; purani key waise hi chalti rahegi.", "", "- Awara Hostels"].join(String.fromCharCode(10)) }); if (!outcome.sent) return res.status(502).json({ error: "Reset email nahi bheja ja saka (" + (outcome.reason || "email_error") + "). Vercel mein BOOKING_SMTP settings check karo." }); } return res.status(200).json({ ok: true, message: "Reset link owner ke email (" + RESET_EMAIL + ") par bhej diya gaya hai. Agar pichhle 2 minute mein link manga tha to wahi email check karo. Link 30 minute mein expire ho jayega aur ek hi baar chalega." }); } const done = await consumeResetToken(String(body.token || ""), String(body.newKey || "")); if (!done) return res.status(400).json({ error: "Reset link galat, expire ya pehle use ho chuka hai. Login page se naya link maango. Nayi key kam se kam 8 characters ki rakho." }); return res.status(200).json({ ok: true }); } catch (error) { console.error("Staff key reset failed", error && error.message); return res.status(500).json({ error: "Reset abhi nahi ho paya. Thodi der baad phir try karo." }); } }
   let database; let role = null;
   try {
     database = getPool();
@@ -112,7 +112,7 @@ async function handleReport(db, req, res) {
     const db = database;
     if (!isUnsubscribe) {
       const hash = ipHash(req);
-      role = authRole(req);
+      role = await authRole(req);
       if (role) {
         // Sahi key hamesha khulegi; purani galat tries saaf kar do taaki owner lock na ho.
         await db.query("DELETE FROM awara_auth_attempts WHERE ip_hash=$1 AND success=false", [hash]).catch(() => {});

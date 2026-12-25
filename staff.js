@@ -448,6 +448,6 @@ Total: " + money(total) + " · Paid: " + money(paid) + " · Balance: " + money(M
   });
   setDefaults();
   if (staffKey) { $("staff-key").value = staffKey; $("signin").classList.add("hidden"); $("desk").classList.remove("hidden"); $("signed-label").classList.remove("hidden"); load(); }
-  document.addEventListener("awara-staff-login",()=>{staffKey=sessionStorage.getItem(KEY_NAME)||staffKey;load();});
+  window.addEventListener("awara-staff-login",()=>{staffKey=sessionStorage.getItem(KEY_NAME)||staffKey;load();});
   window.setInterval(() => { if (staffKey) load(); }, 60000);
 })();

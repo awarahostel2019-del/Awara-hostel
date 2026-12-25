@@ -458,12 +458,12 @@ async function handleReport(db, req, res) {
       const paidRow = await db.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments p JOIN awara_bookings b ON b.id=p.booking_id WHERE b.reference=$1", [reference]);
       const paidTotal = Math.max(0, Number(paidRow.rows[0].paid) || 0);
       const result = await db.query(
-        `UPDATE awara_bookings SET status='cancelled', refund_due_inr=$2, updated_at=now()
+        `UPDATE awara_bookings SET status='cancelled', updated_at=now()
           WHERE reference=$1 AND (status IN ('awaiting_staff','pending_payment','expired') OR (status='confirmed' AND source <> 'website' AND payment_capture_id IS NULL))
-          RETURNING reference`, [reference, paidTotal],
+          RETURNING reference`, [reference],
       );
       if (!result.rowCount) return res.status(409).json({ error: "Paid online bookings need payment review before cancellation. Check the payment provider first." });
-      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]);
+      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]).catch(() => {});
       audit(db, req, role, "cancel", reference, "refundDue=" + paidTotal);
       return res.status(200).json({ reference, status: "cancelled", paidTotal, refundDue: paidTotal });
     }
@@ -488,7 +488,7 @@ async function handleReport(db, req, res) {
       const found = await db.query("SELECT id, status FROM awara_bookings WHERE reference=$1", [reference]);
       if (!found.rows.length) return res.status(404).json({ error: "Booking not found." });
       if (!["cancelled","expired"].includes(found.rows[0].status)) return res.status(409).json({ error: "Only cancelled or expired bookings can be deleted. Cancel it first." });
-      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]);
+      await db.query("DELETE FROM awara_booking_ids WHERE booking_reference=$1", [reference]).catch(() => {});
       await db.query("DELETE FROM awara_payments WHERE booking_id=$1::uuid", [found.rows[0].id]);
       await db.query("DELETE FROM awara_bookings WHERE id=$1::uuid", [found.rows[0].id]);
       audit(db, req, role, "delete-booking", reference, "");

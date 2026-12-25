@@ -8,7 +8,7 @@
     el.classList.toggle("error", !!isError);
     el.hidden = !message;
   }
-  document.addEventListener("submit", function (event) {
+  function openDesk(){var s=document.getElementById("signin"),d=document.getElementById("desk"),l=document.getElementById("signed-label");if(s)s.classList.add("hidden");if(d)d.classList.remove("hidden");if(l)l.classList.remove("hidden");window.dispatchEvent(new Event("awara-staff-login"));} function autoOpen(){var k="";try{k=sessionStorage.getItem("awara_staff_key")||"";}catch(e){} if(!k||new URLSearchParams(window.location.search).get("reset"))return; fetch("/api/admin-bookings?action=whoami",{headers:{Authorization:"Bearer "+k}}).then(function(r){if(r.ok)openDesk();else{try{sessionStorage.removeItem("awara_staff_key");}catch(e){}}}).catch(function(){});} if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",autoOpen);else autoOpen(); document.addEventListener("submit", function (event) {
     if (!event.target || event.target.id !== "login-form") return;
     event.preventDefault();
     event.stopPropagation();
@@ -37,7 +37,7 @@
         if (desk) desk.classList.remove("hidden");
         if (label) label.classList.remove("hidden");
         /* Reload so staff.js auto-opens the desk with the saved key and loads data. */
-        window.location.reload();
+        openDesk();
       })
       .catch(function (error) {
         try { sessionStorage.removeItem("awara_staff_key"); } catch (e) {}

@@ -453,7 +453,7 @@ async function handleReport(db, req, res) {
       } finally { client.release(); }
     }
     if (body.action === "cancel") {
-      if (!ownerOnly()) return res.status(403).json({ error: "Cancelling a booking is owner-only." });
+      // Authenticated staff can cancel from the staff page; paid website bookings stay protected below.
       const reference = String(body.reference || "").trim();
       const paidRow = await db.query("SELECT COALESCE(SUM(CASE WHEN kind='refund' THEN -amount_inr ELSE amount_inr END),0)::numeric AS paid FROM awara_payments p JOIN awara_bookings b ON b.id=p.booking_id WHERE b.reference=$1", [reference]);
       const paidTotal = Math.max(0, Number(paidRow.rows[0].paid) || 0);

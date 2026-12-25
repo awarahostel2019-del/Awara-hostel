@@ -525,7 +525,7 @@ async function handleReport(db, req, res) {
     return res.status(400).json({ error: "Choose a supported staff action." });
   } catch (error) {
     console.error("[admin-bookings]", error && error.message ? error.message : "database error");
-    return res.status(503).json({ error: "Staff booking service is temporarily unavailable." });
+    return res.status(503).json({ error: "Staff booking service is temporarily unavailable. " + (error && error.message ? error.message : "") });
   } finally {
     if (database) await database.end().catch(() => {});
   }

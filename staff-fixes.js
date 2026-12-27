@@ -258,7 +258,7 @@
       var countsEl = $('hkCounts');
       if (countsEl) {
         var countsText = 'Clean ' + counts.clean + ' · Occupied ' + counts.occupied + ' · Dirty ' + counts.dirty + ' · Not marked ' + counts.notMarked;
-        if (countsEl.getAttribute('data-fixes') !== countsText) { countsEl.setAttribute('data-fixes', countsText); countsEl.textContent = countsText; }
+        /* counts written by housekeeping patch below */
       }
       var occList = $('fixes-hk-occupied');
       if (!occList) { occList = document.createElement('div'); occList.id = 'fixes-hk-occupied'; grid.parentNode.insertBefore(occList, grid); }

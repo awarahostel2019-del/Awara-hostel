@@ -133,7 +133,7 @@
     <div class="page">
       <header><img src="${location.origin}/awara-receipt-logo.jpeg" alt="Awara logo"><div><h1>AWARA HOSTELS</h1><div class="sub2">&amp; DORMITORY-CHOWK, LUCKNOW</div><div class="tag">Born Free. Stay Awara.</div><div>2nd Floor, Akbar Mansion, Opp. Mazar, Imambara Agha Baqar, Chowk, Lucknow 226003</div><div><b>Call: +91 91253 13888 | WhatsApp: +91 89330 13188 | info@awarahostels.com</b></div></div></header>
       <h2>${isFinal ? "Final Checkout Receipt" : "Advance Booking Receipt"}</h2><div class="rule"></div>
-      <div class="cols">${col("RECEIPT NO.", receiptNo)}${col("GUEST", booking.guestName || "Guest")}${col(isFinal ? "PAYMENT STATUS" : "BOOKING SOURCE", isFinal ? "Fully Paid" : (booking.source || "Direct"))}</div>
+      <div class="cols">${col("RECEIPT NO.", receiptNo)}${col("GUEST", booking.guestName || "Guest")}${col(isFinal ? "PAYMENT STATUS" : "BOOKING SOURCE", isFinal ? (balance > 0 ? "Balance Due" : "Fully Paid") : (booking.source || "Direct"))}</div>
       <div class="cols">${col("BOOKING ID", booking.reference)}${col("PHONE", booking.phone || "-")}${col(isFinal ? "CHECKOUT DATE" : "RECEIPT DATE", fmtDate(isFinal ? booking.checkOut : new Date().toISOString().slice(0,10)))}${col("GUESTS", booking.guestCount || qty)}</div>
       <div class="sec">STAY DETAILS</div>
       <div class="cols">${col("Accommodation", labels[booking.stayType] || booking.stayType, qty + " " + unit)}${col("Check-in", fmtDate(booking.checkIn), "from 1:00 PM")}${col("Check-out", fmtDate(booking.checkOut), "by 11:00 AM")}${col("Nights", nights)}</div>
@@ -145,7 +145,7 @@
       ${isFinal ? `<tr><td>Advance paid</td><td></td><td></td><td class="r">${money(advance)}.00</td></tr><tr><td>Paid at check-in / checkout</td><td></td><td></td><td class="r">${money(paidLater)}.00</td></tr>` : ""}
       </table>
       <div class="boxes">
-        ${isFinal ? `<div class="box"><div class="lab">TOTAL PAID</div><div class="amt">${money(paid)}.00</div><div>Advance ${money(advance)} · Baad me ${money(paidLater)}</div></div><div class="box b"><div class="lab">BALANCE DUE</div><div class="amt">₹0.00</div><div><b>STATUS: PAID</b></div></div>`
+        ${isFinal ? `<div class="box"><div class="lab">TOTAL PAID</div><div class="amt">${money(paid)}.00</div><div>Advance ${money(advance)} · Baad me ${money(paidLater)}</div></div><div class="box b"><div class="lab">BALANCE DUE</div><div class="amt">${money(balance)}.00</div><div><b>STATUS: ${balance > 0 ? "BALANCE DUE" : "PAID"}</b></div></div>`
         : `<div class="box"><div class="lab">ADVANCE PAID</div><div class="amt">${money(paid)}.00</div><div>${safe(method)} · ${pct}% of total amount</div></div><div class="box b"><div class="lab">BALANCE AT CHECK-IN</div><div class="amt">${money(balance)}.00</div><div>Cash / UPI / Card</div></div>`}
       </div>
       <div class="sec">RULES &amp; TERMS</div><div class="terms">${safe(terms)}</div>
@@ -386,7 +386,7 @@
     if (editingReference) {
       status("manual-status", "Booking update ho rahi hai…");
       try {
-        await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update-booking", reference: editingReference, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, guestEmail: $("manual-email").value.trim(), phone: $("manual-phone").value, note: $("manual-note").value, totalAmount: Number($("manual-total").value), discountAmount: Math.max(0, Number($("manual-discount").value) || 0), guestAddress: $("manual-address").value, guestCity: $("manual-city").value, bedNumber: $("manual-bed").value, idNumberLast4: $("manual-id-last4").value }) });
+        await api("/api/admin-bookings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update-booking", reference: editingReference, stayType: $("manual-type").value, checkIn: $("manual-in").value, checkOut: $("manual-out").value, quantity: Number($("manual-quantity").value), guestCount: Number($("manual-guests").value), guestName: $("manual-name").value, guestEmail: $("manual-email").value.trim(), phone: $("manual-phone").value, note: $("manual-note").value, totalAmount: Number($("manual-total").value), discountAmount: Math.max(0, Number($("manual-discount").value) || 0), guestAddress: $("manual-address").value, guestCity: $("manual-city").value, bedNumber: $("manual-bed").value, idNumberLast4: $("manual-id-last4").value, guestState: $("manual-state").value, guestPin: $("manual-pin").value, emergencyName: $("manual-emergency-name").value, emergencyPhone: $("manual-emergency-phone").value, idType: $("manual-id-type").value }) });
         status("manual-status", editingReference + " update ho gayi."); editingReference = ""; $("manual-submit").textContent = "Record this confirmed booking"; $("manual-cancel-edit").classList.add("hidden"); await load();
       } catch (error) { status("manual-status", error.message, true); }
       return;

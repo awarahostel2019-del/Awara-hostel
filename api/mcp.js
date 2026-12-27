@@ -92,5 +92,3 @@ module.exports = async function handler(req, res) {
 
   return res.status(200).json({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not found" } });
 };
-
-  contact: "Phone +91 91253 13888; landline 0522-4738695; WhatsApp +91 89330 13188; 

@@ -78,7 +78,7 @@
     var out = $('report-output') || $('report-results');
     if (!out) { out = document.createElement('div'); out.id = 'report-output'; reportForm.parentNode.appendChild(out); }
     out.innerHTML = '<p>Loading report…</p>';
-    fetchList(addDays(start, -60), end).then(function (list) {
+    fetchList(addDays(start, -14), end).then(function (list) {
       var rows = list.filter(function (b) { return b.checkIn <= end && b.checkOut >= start; });
       var confirmed = rows.filter(function (b) { return statusOf(b) === 'confirmed'; });
       var cancelled = rows.filter(function (b) { return statusOf(b) === 'cancelled'; });
@@ -207,7 +207,7 @@
       var arrivals = list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkIn === today; }).length;
       var departures = list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkOut === today; }).length;
       var perType = {};
-      current.forEach(function (b) { var q = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1; perType[b.stayType] = (perType[b.stayType] || 0) + q; });
+      current.forEach(function (b) { var q = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1; perType[b.stayType] = (perType[b.stayType] || 0) + q; });
       document.querySelectorAll('.dashboard-card, .stat-card, .card').forEach(function (card) {
         var label = (card.textContent || '').toLowerCase();
         var strong = card.querySelector('strong'); if (!strong) return;
@@ -231,7 +231,7 @@
       if (!cards.length) return;
       var assigned = {};
       current.forEach(function (b) {
-        var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1;
+        var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1;
         var free = cards.filter(function (c) { return typeMatches(b.stayType, UNIT_TYPE[c.getAttribute('data-unit').charAt(0)]) && !assigned[c.getAttribute('data-unit')]; });
         free.slice(0, qty).forEach(function (c) { assigned[c.getAttribute('data-unit')] = b; });
       });
@@ -262,7 +262,7 @@
       }
       var occList = $('fixes-hk-occupied');
       if (!occList) { occList = document.createElement('div'); occList.id = 'fixes-hk-occupied'; grid.parentNode.insertBefore(occList, grid); }
-      var occHtml = '<h3>Occupied today (' + counts.occupied + ')</h3>' + (current.length ? '<ul>' + current.map(function (b) { return '<li>' + esc(b.stayType) + ' — ' + esc(b.guestName) + ' (' + esc(b.reference) + ', ' + esc(b.checkIn) + ' → ' + esc(b.checkOut) + ', ' + esc(b.guestCount || 1) + ' guest(s))</li>'; }).join('') + '</ul>' : '<p>No occupied beds/rooms today.</p>');
+      var occHtml = '<h3>Occupied today</h3>' + (current.length ? '<ul>' + current.map(function (b) { return '<li>' + esc(b.stayType) + ' — ' + esc(b.guestName) + ' (' + esc(b.reference) + ', ' + esc(b.checkIn) + ' → ' + esc(b.checkOut) + ', ' + esc(b.guestCount || 1) + ' guest(s))</li>'; }).join('') + '</ul>' : '<p>No occupied beds/rooms today.</p>');
       if (occList.innerHTML !== occHtml) occList.innerHTML = occHtml;
     }).catch(function () {});
   }
@@ -298,7 +298,7 @@
         if (!cards.length) return;
         var assigned = new Map();
         current.forEach(function (b) {
-          var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1;
+          var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1;
           var free = cards.filter(function (c) { return matches(b.stayType, cardType(c)) && !assigned.has(c); });
           free.sort(function (a, c) { return (/not marked yet/i.test(a.textContent) ? 0 : 1) - (/not marked yet/i.test(c.textContent) ? 0 : 1); });
           free.slice(0, qty).forEach(function (c) { assigned.set(c, b); });
@@ -325,7 +325,7 @@
         var countsEl = $('hkCounts');
         if (countsEl) countsEl.textContent = 'Clean ' + counts.clean + ' · Occupied ' + counts.occupied + ' · Dirty ' + counts.dirty + ' · Not marked ' + counts.notMarked;
         var occ = $('fixes-hk-occupied');
-        if (occ) { var h = occ.querySelector('h3'); if (h) h.textContent = 'Occupied today (' + counts.occupied + ')'; }
+        if (occ) { var h = occ.querySelector('h3'); if (h) h.textContent = 'Occupied today'; }
       }).catch(function () {});
   }
   setInterval(run, 3000); run();
@@ -351,7 +351,7 @@
     var out = $('report-output');
     if (!out) { out = document.createElement('div'); out.id = 'report-output'; (form ? form.parentNode : document.body).appendChild(out); }
     out.innerHTML = '<p>Loading report…</p>';
-    fetch('/api/admin-bookings?action=list&from=' + addDays(start, -60) + '&to=' + end, { headers: { Authorization: 'Bearer ' + key() } })
+    fetch('/api/admin-bookings?action=list&from=' + addDays(start, -14) + '&to=' + end, { headers: { Authorization: 'Bearer ' + key() } })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
       .then(function (d) {
         var rows = (d.bookings || []).filter(function (b) { return b.checkIn <= end && b.checkOut >= start; });

@@ -269,3 +269,64 @@
   setInterval(applyOccupancy, 3000);
   applyOccupancy();
 })();
+
+/* Housekeeping cards have no data-unit; map by heading and recount. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function todayIST() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); }
+  function addDays(iso, d) { var t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); }
+  function cardType(card) {
+    var h = ((card.querySelector('h3') || {}).textContent || '').toLowerCase();
+    if (h.indexOf('hall') === 0) return 'hall';
+    if (h.indexOf('family') === 0) return 'family';
+    if (h.indexOf('8-bed') === 0) return 'eightBed';
+    if (h.indexOf('1bhk cooler') === 0) return 'cooler';
+    if (h.indexOf('1bhk ac') === 0) return 'ac';
+    if (h.indexOf('2bhk') === 0) return 'twoBhk';
+    return '';
+  }
+  function matches(bt, ct) { return bt === ct || (ct === 'family' && (bt === 'fourBed' || bt === 'familyDormitory')) || (ct === 'cooler' && bt === 'oneBhkCooler') || (ct === 'ac' && bt === 'oneBhkAc'); }
+  function run() {
+    var grid = $('hkGrid'); if (!grid) return;
+    var key = sessionStorage.getItem('awara_staff_key') || localStorage.getItem('awara_staff_key');
+    if (!key) return;
+    var today = todayIST();
+    fetch('/api/admin-bookings?action=list&from=' + addDays(today, -30) + '&to=' + addDays(today, 30), { headers: { Authorization: 'Bearer ' + key } })
+      .then(function (r) { return r.json(); }).then(function (d) {
+        var current = (d.bookings || []).filter(function (b) { return String(b.status).toLowerCase() === 'confirmed' && b.checkIn <= today && b.checkOut >= today; });
+        var cards = Array.prototype.slice.call(grid.querySelectorAll('article'));
+        if (!cards.length) return;
+        var assigned = new Map();
+        current.forEach(function (b) {
+          var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1;
+          var free = cards.filter(function (c) { return matches(b.stayType, cardType(c)) && !assigned.has(c); });
+          free.sort(function (a, c) { return (/not marked yet/i.test(a.textContent) ? 0 : 1) - (/not marked yet/i.test(c.textContent) ? 0 : 1); });
+          free.slice(0, qty).forEach(function (c) { assigned.set(c, b); });
+        });
+        var counts = { clean: 0, occupied: 0, dirty: 0, notMarked: 0 };
+        cards.forEach(function (card) {
+          var b = assigned.get(card);
+          var badge = card.querySelector('.fixes-occ2');
+          if (b) {
+            counts.occupied++;
+            var label = 'Occupied · ' + (b.guestName || '') + ' (' + (b.reference || '') + ', out ' + (b.checkOut || '') + ')';
+            if (!badge) { badge = document.createElement('div'); badge.className = 'fixes-occ2'; badge.style.cssText = 'font-weight:700;color:#b45309;margin:4px 0'; card.appendChild(badge); }
+            if (badge.textContent !== label) badge.textContent = label;
+          } else {
+            if (badge) badge.remove();
+            if (/not marked yet/i.test(card.textContent)) counts.notMarked++;
+            else {
+              var sel = card.querySelector('select');
+              var v = sel ? sel.value.toLowerCase() : '';
+              if (v === 'clean') counts.clean++; else if (v === 'dirty') counts.dirty++; else if (v === 'occupied') counts.occupied++; else counts.notMarked++;
+            }
+          }
+        });
+        var countsEl = $('hkCounts');
+        if (countsEl) countsEl.textContent = 'Clean ' + counts.clean + ' · Occupied ' + counts.occupied + ' · Dirty ' + counts.dirty + ' · Not marked ' + counts.notMarked;
+        var occ = $('fixes-hk-occupied');
+        if (occ) { var h = occ.querySelector('h3'); if (h) h.textContent = 'Occupied today (' + counts.occupied + ')'; }
+      }).catch(function () {});
+  }
+  setInterval(run, 3000); run();
+})();

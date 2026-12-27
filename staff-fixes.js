@@ -330,3 +330,58 @@
   }
   setInterval(run, 3000); run();
 })();
+
+/* Reports: intercept Show click (original handler hangs); recipients count. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var money = function (n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); };
+  function todayIST() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); }
+  function addDays(iso, d) { var t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); }
+  function key() { return sessionStorage.getItem('awara_staff_key') || localStorage.getItem('awara_staff_key'); }
+  function showReport() {
+    var period = ($('report-period') || {}).value || 'daily';
+    var date = ($('report-date') || {}).value || todayIST();
+    var y = date.slice(0, 4), m = Number(date.slice(5, 7));
+    var start = date, end = date;
+    if (period === 'monthly') { start = date.slice(0, 8) + '01'; end = addDays(addDays(start, 32).slice(0, 8) + '01', -1); }
+    if (period === 'quarterly') { var qm = Math.floor((m - 1) / 3) * 3 + 1; start = y + '-' + String(qm).padStart(2, '0') + '-01'; end = addDays(addDays(start, 95).slice(0, 8) + '01', -1); }
+    if (period === 'yearly') { start = y + '-01-01'; end = y + '-12-31'; }
+    var form = $('report-form');
+    var out = $('report-output');
+    if (!out) { out = document.createElement('div'); out.id = 'report-output'; (form ? form.parentNode : document.body).appendChild(out); }
+    out.innerHTML = '<p>Loading report…</p>';
+    fetch('/api/admin-bookings?action=list&from=' + addDays(start, -60) + '&to=' + end, { headers: { Authorization: 'Bearer ' + key() } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+      .then(function (d) {
+        var rows = (d.bookings || []).filter(function (b) { return b.checkIn <= end && b.checkOut >= start; });
+        var confirmed = rows.filter(function (b) { return String(b.status).toLowerCase() === 'confirmed'; });
+        var cancelled = rows.filter(function (b) { return String(b.status).toLowerCase() === 'cancelled'; });
+        var amt = function (b) { return Number(b.amountInr != null ? b.amountInr : (b.totalAmount || b.total || 0)) || 0; };
+        var paid = function (b) { return Number(b.paidTotal != null ? b.paidTotal : (b.amountPaid || b.paid || 0)) || 0; };
+        var revenue = confirmed.reduce(function (s, b) { return s + amt(b); }, 0);
+        var collected = confirmed.reduce(function (s, b) { return s + paid(b); }, 0);
+        out.innerHTML = '<h3>' + esc(period) + ' report: ' + esc(start) + (start !== end ? ' to ' + esc(end) : '') + '</h3>'
+          + '<p><strong>' + rows.length + '</strong> bookings · <strong>' + confirmed.length + '</strong> confirmed · <strong>' + cancelled.length + '</strong> cancelled · Revenue <strong>' + money(revenue) + '</strong> · Collected <strong>' + money(collected) + '</strong> · Balance <strong>' + money(revenue - collected) + '</strong></p>'
+          + (rows.length ? '<table><thead><tr><th>Reference</th><th>Guest</th><th>Stay</th><th>Check-in</th><th>Check-out</th><th>Status</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead><tbody>' + rows.map(function (b) { return '<tr><td>' + esc(b.reference) + '</td><td>' + esc(b.guestName) + '</td><td>' + esc(b.stayType) + '</td><td>' + esc(b.checkIn) + '</td><td>' + esc(b.checkOut) + '</td><td>' + esc(b.status) + '</td><td>' + money(amt(b)) + '</td><td>' + money(paid(b)) + '</td><td>' + money(amt(b) - paid(b)) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>No bookings in this period.</p>');
+      }).catch(function (err) { out.innerHTML = '<p>Could not load report: ' + esc(err.message) + '</p>'; });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('button');
+    if (btn && /^show report$/i.test(btn.textContent.trim())) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); showReport(); }
+  }, true);
+  var form = $('report-form');
+  if (form) form.addEventListener('submit', function (e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); showReport(); }, true);
+  function recipients() {
+    if (!key()) return;
+    fetch('/api/admin-bookings?action=guests&q=', { headers: { Authorization: 'Bearer ' + key() } }).then(function (r) { return r.json(); }).then(function (d) {
+      var guests = d.guests || [];
+      var count = (d.recipients && d.recipients.length != null) ? d.recipients.length : guests.filter(function (g) { return g.email && g.promoOptIn !== false && g.optIn !== false; }).length;
+      document.querySelectorAll('strong, span').forEach(function (el) {
+        var p = el.parentElement;
+        if (p && /recipients:/i.test(p.textContent) && p.textContent.length < 80) el.textContent = count;
+      });
+    }).catch(function () {});
+  }
+  setInterval(recipients, 8000); recipients();
+})();

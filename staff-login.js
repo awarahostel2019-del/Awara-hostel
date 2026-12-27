@@ -143,6 +143,7 @@ window.addEventListener("awara-staff-login",()=>setTimeout(loadList,800));setTim
 /* Resilient manual booking submit: OTA phone/ID optional; capture phase so a broken staff.js cannot reload the form. */
 document.addEventListener("submit", async function (e) {
   if (!e.target || e.target.id !== "manual-form") return;
+  if (window.__awaraStaffReady) return; /* staff.js ka poora handler chalega (edit/receipt/ID resize) */
   e.preventDefault(); e.stopImmediatePropagation();
   var f = e.target; if (f.dataset.saving) return; f.dataset.saving = "1";
   var v = function (id) { var el = document.getElementById(id); return el ? el.value : ""; };
@@ -150,7 +151,7 @@ document.addEventListener("submit", async function (e) {
   var say = function (m) { if (st) st.textContent = m; };
   say("Recording booking...");
   try {
-    var body = { action: "manual-booking", guestName: v("manual-name"), phone: v("manual-phone"), guestEmail: v("manual-email"), dateOfBirth: v("manual-dob") || null, guestAddress: v("manual-address"), guestCity: v("manual-city"), guestState: v("manual-state"), guestPin: v("manual-pin"), emergencyName: v("manual-emergency-name"), emergencyPhone: v("manual-emergency-phone"), promoOptIn: !!(document.getElementById("manual-promo-optin") || {}).checked, idType: v("manual-id-type"), idNumberLast4: v("manual-id-last4"), source: v("source"), stayType: v("manual-type"), bedNumber: v("manual-bed"), checkIn: v("manual-in"), checkOut: v("manual-out"), quantity: Number(v("manual-quantity") || 1), guestCount: Number(v("manual-guests") || 1), notes: v("manual-note"), discountAmount: Number(v("manual-discount") || 0), totalAmount: Number(v("manual-total") || 0), amountPaid: Number(v("manual-paid") || 0), paymentMethod: v("manual-payment-mode") };
+    var body = { action: "manual-booking", guestName: v("manual-name"), phone: v("manual-phone"), guestEmail: v("manual-email"), dateOfBirth: v("manual-dob") || null, guestAddress: v("manual-address"), guestCity: v("manual-city"), guestState: v("manual-state"), guestPin: v("manual-pin"), emergencyName: v("manual-emergency-name"), emergencyPhone: v("manual-emergency-phone"), promoOptIn: !!(document.getElementById("manual-promo-optin") || {}).checked, idType: v("manual-id-type"), idNumberLast4: v("manual-id-last4"), source: v("source"), stayType: v("manual-type"), bedNumber: v("manual-bed"), checkIn: v("manual-in"), checkOut: v("manual-out"), quantity: Number(v("manual-quantity") || 1), guestCount: Number(v("manual-guests") || 1), note: v("manual-note"), discountAmount: Number(v("manual-discount") || 0), totalAmount: Number(v("manual-total") || 0), amountPaid: Number(v("manual-paid") || 0), paymentMethod: v("manual-payment-mode") };
     var fileEl = document.getElementById("manual-id-photo");
     var file = fileEl && fileEl.files && fileEl.files[0];
     if (file) {

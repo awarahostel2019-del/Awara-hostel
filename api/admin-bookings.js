@@ -328,7 +328,7 @@ async function handleReport(db, req, res) {
         for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, stayType)]);
         for (const day of dayList) {
           const availability = await availabilityForDay(client, day, stayType);
-          if (availability.remaining < quantity) {
+          if (availability.physical_available < quantity) {
             await client.query("ROLLBACK");
             return res.status(409).json({ error: `Inventory is already full on ${day}. Update that date’s capacity first if this is an existing OTA/offline booking.` });
           }

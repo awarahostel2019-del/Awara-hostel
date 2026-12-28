@@ -169,7 +169,7 @@
     $("manual-submit").textContent = "Booking update karo (" + booking.reference + ")";
     $("manual-cancel-edit").classList.remove("hidden");
     document.getElementById("manual-form").scrollIntoView({ behavior: "smooth" });
-    status("manual-status", "Edit mode: " + booking.reference + " — badlav karke update dabao.");
+    if ($("source")) { const sv = booking.source === "website" ? "other" : booking.source; if ([...$("source").options].some((o) => o.value === sv)) $("source").value = sv; } status("manual-status", "Edit mode: " + booking.reference + " — badlav karke update dabao.");
   }
   async function deleteBooking(reference) {
     if (!confirm("Ye cancelled/expired booking hamesha ke liye delete ho jayegi: " + reference + ". Pakka?")) return;

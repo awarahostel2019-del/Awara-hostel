@@ -293,7 +293,7 @@
     var today = todayIST();
     fetch('/api/admin-bookings?action=list&from=' + addDays(today, -30) + '&to=' + addDays(today, 30), { headers: { Authorization: 'Bearer ' + key } })
       .then(function (r) { return r.json(); }).then(function (d) {
-        var current = (d.bookings || []).filter(function (b) { return String(b.status).toLowerCase() === 'confirmed' && b.checkIn <= today && b.checkOut >= today; });
+        var current = (d.bookings || []).filter(function (b) { return String(b.status).toLowerCase() === 'confirmed' && b.checkIn <= today && b.checkOut > today; });
         var cards = Array.prototype.slice.call(grid.querySelectorAll('article'));
         if (!cards.length) return;
         var assigned = new Map();

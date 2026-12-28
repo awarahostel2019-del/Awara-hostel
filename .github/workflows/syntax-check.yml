@@ -1,0 +1,10 @@
+name: Syntax check
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JavaScript syntax
+        run: |
+          for f in staff.js staff-login.js staff-fixes.js staff-ui.js api/*.js lib/*.js; do echo "== $f"; node --check "$f"; done

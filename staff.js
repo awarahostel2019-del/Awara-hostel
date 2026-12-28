@@ -217,7 +217,7 @@
   }
   function renderBookings(allRows) {
     const q = ($("booking-search") && $("booking-search").value || "").trim().toLowerCase();
-    const rows = q ? allRows.filter((b) => [b.reference, b.guestName, b.phone, b.guestEmail].join(" ").toLowerCase().includes(q)) : allRows;
+    const rows = q ? allRows.filter((b) => [b.reference, b.guestName, b.phone, b.guestEmail, b.stayType, labels[b.stayType], b.source, b.status, b.checkIn, b.checkOut].join(" ").toLowerCase().includes(q)) : allRows;
     const body = $("booking-rows"); body.replaceChildren();
     if (!rows.length) { const row = document.createElement("tr"); td(row, "No bookings in this date range."); body.appendChild(row); return; }
     for (const booking of rows) {
@@ -243,7 +243,7 @@
       }
       if (booking.status === "confirmed") {
         const stay = document.createElement("div"); stay.className = "help"; stay.textContent = `Stay: ${booking.stayStatus || "booked"} · ID: ${booking.idType ? `${booking.idType}${booking.idVerified ? " (verified)" : ""}` : "not recorded"}`; cell.appendChild(stay);
-        if (booking.stayStatus === "booked") actionButton(cell, "Check in · verify ID", () => updateStay(booking,"check-in"));
+        if (booking.stayStatus === "booked" && String(booking.checkIn || "").slice(0, 10) <= localIso(new Date())) actionButton(cell, "Check in · verify ID", () => updateStay(booking,"check-in"));
         if (booking.stayStatus === "checked_in") {
           actionButton(cell, "Mark checked out", () => updateStay(booking,"check-out"));
           if (booking.phone) { const wa = document.createElement("a"); wa.className = "pill"; wa.target = "_blank"; wa.rel = "noopener"; const digits = String(booking.phone).replace(/\D/g, ""); wa.href = `https://wa.me/${digits.length===10?"91"+digits:digits}?text=${encodeURIComponent(`Hello ${booking.guestName || ""}, this is Awara Hostels. A reminder that your scheduled checkout date is ${fmtDate(booking.checkOut)}. Please contact reception if you need assistance.`)}`; wa.textContent = `Prepare checkout reminder · ${fmtDate(booking.checkOut)}`; cell.appendChild(wa); }
@@ -253,7 +253,7 @@
         if (booking.stayStatus === "checked_out") actionButton(cell, "Print final invoice", () => printReceipt(booking,null,true));
       }
       if (booking.phone && ((booking.payments || []).length || booking.stayStatus === "checked_out")) { const wa = waLink(booking, receiptWhatsAppText(booking)); wa.className = "pill"; wa.textContent = booking.stayStatus === "checked_out" ? "WhatsApp final invoice / receipt" : "WhatsApp receipt"; cell.appendChild(wa); }
-      if (!["cancelled","expired"].includes(booking.status) && booking.status === "confirmed" && String(booking.checkOut || "").slice(0, 10) >= localIso(new Date()) && booking.stayStatus !== "checked_out") actionButton(cell, "Cancel", (event) => confirmCancelBooking(booking, event.currentTarget), "danger"); if (!["cancelled","expired"].includes(booking.status)) actionButton(cell, "Edit", () => startEdit(booking));
+      if (!["cancelled","expired"].includes(booking.status) && booking.status === "confirmed" && String(booking.checkOut || "").slice(0, 10) >= localIso(new Date()) && booking.stayStatus !== "checked_out") actionButton(cell, "Edit", () => startEdit(booking)); actionButton(cell, "Cancel", (event) => confirmCancelBooking(booking, event.currentTarget), "danger"); if (!["cancelled","expired"].includes(booking.status)) actionButton(cell, "Edit", () => startEdit(booking));
       if (["cancelled","expired"].includes(booking.status)) actionButton(cell, "Delete", () => deleteBooking(booking.reference), "danger");
       if (Number(booking.refundDue) > 0) actionButton(cell, "Refund " + money(booking.refundDue), () => recordRefund(booking));
       actionButton(cell, booking.hasIdPhoto ? "ID ✓" : "ID photo", () => handleIdPhoto(booking));

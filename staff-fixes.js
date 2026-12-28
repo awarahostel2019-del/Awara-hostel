@@ -20,9 +20,9 @@
   var listCache = {}, listInflight = {};
   function fetchList(from, to) {
     var k = from + '|' + to;
-    if (listCache[k]) return Promise.resolve(listCache[k]);
+    if (listCache[k] && Date.now() - (listCache[k].__at || 0) < 10000) return Promise.resolve(listCache[k]);
     if (!listInflight[k]) listInflight[k] = api('/api/admin-bookings?action=list&from=' + from + '&to=' + to).then(function (d) {
-      listCache[k] = d.bookings || d.items || [];
+      listCache[k] = d.bookings || d.items || []; listCache[k].__at = Date.now();
       return listCache[k];
     }).finally(function () { delete listInflight[k]; });
     return listInflight[k];
@@ -32,7 +32,7 @@
   function paidOf(b) { return Number(b.paidTotal != null ? b.paidTotal : (b.amountPaid != null ? b.amountPaid : (b.paid || 0))) || 0; }
   function currentBookings(list) {
     var t = todayIST();
-    return list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkIn <= t && b.checkOut >= t; });
+    return list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkIn <= t && b.checkOut > t; });
   }
 
   /* 2. Manual booking: tariff x quantity x nights - discount */
@@ -55,7 +55,7 @@
     if (type === 'twoBhk' && guests > 5) rate = 3500;
     var gross = rate * qty * nights;
     var finalTotal = Math.max(0, gross - discount);
-    totalEl.value = finalTotal;
+    if (!/update/i.test(($('manual-submit') || {}).textContent || '')) totalEl.value = finalTotal;
     var est = $('manual-estimate');
     if (est) est.textContent = money(rate) + ' × ' + qty + ' × ' + nights + (nights === 1 ? ' night' : ' nights') + ' = ' + money(gross) + (discount ? ' − discount ' + money(discount) : '') + ' → Final total ' + money(finalTotal);
   }
@@ -79,7 +79,7 @@
     if (!out) { out = document.createElement('div'); out.id = 'report-output'; reportForm.parentNode.appendChild(out); }
     out.innerHTML = '<p>Loading report…</p>';
     fetchList(addDays(start, -14), end).then(function (list) {
-      var rows = list.filter(function (b) { return b.checkIn <= end && b.checkOut >= start; });
+      var rows = list.filter(function (b) { return b.checkIn <= end && b.checkOut > start; });
       var confirmed = rows.filter(function (b) { return statusOf(b) === 'confirmed'; });
       var cancelled = rows.filter(function (b) { return statusOf(b) === 'cancelled'; });
       var revenue = confirmed.reduce(function (s, b) { return s + amountOf(b); }, 0);
@@ -116,7 +116,7 @@
       var checkOut = dates[1] || dates[0] || '';
       var isConfirmed = /confirmed/i.test(text) && !/cancelled|expired/i.test(text);
       row.querySelectorAll('button').forEach(function (btn) {
-        if (/cancel/i.test(btn.textContent)) btn.style.display = (isConfirmed && checkOut >= today) ? '' : 'none';
+        /* Cancel visibility is decided by the main render in staff.js; do not hide it here. */
       });
       var ref = (row.querySelector('td') || {}).textContent || '';
       var b = byRef[ref.trim()] || {};
@@ -207,7 +207,7 @@
       var arrivals = list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkIn === today; }).length;
       var departures = list.filter(function (b) { return statusOf(b) === 'confirmed' && b.checkOut === today; }).length;
       var perType = {};
-      current.forEach(function (b) { var q = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1; perType[b.stayType] = (perType[b.stayType] || 0) + q; });
+      current.forEach(function (b) { var q = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1; perType[b.stayType] = (perType[b.stayType] || 0) + q; });
       document.querySelectorAll('.dashboard-card, .stat-card, .card').forEach(function (card) {
         var label = (card.textContent || '').toLowerCase();
         var strong = card.querySelector('strong'); if (!strong) return;
@@ -231,7 +231,7 @@
       if (!cards.length) return;
       var assigned = {};
       current.forEach(function (b) {
-        var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1;
+        var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1;
         var free = cards.filter(function (c) { return typeMatches(b.stayType, UNIT_TYPE[c.getAttribute('data-unit').charAt(0)]) && !assigned[c.getAttribute('data-unit')]; });
         free.slice(0, qty).forEach(function (c) { assigned[c.getAttribute('data-unit')] = b; });
       });
@@ -298,7 +298,7 @@
         if (!cards.length) return;
         var assigned = new Map();
         current.forEach(function (b) {
-          var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Math.max(Number(b.quantity) || 1, Number(b.guestCount) || 1)) : 1;
+          var qty = (b.stayType === 'hall' || b.stayType === 'eightBed') ? (Number(b.quantity) || 1) : 1;
           var free = cards.filter(function (c) { return matches(b.stayType, cardType(c)) && !assigned.has(c); });
           free.sort(function (a, c) { return (/not marked yet/i.test(a.textContent) ? 0 : 1) - (/not marked yet/i.test(c.textContent) ? 0 : 1); });
           free.slice(0, qty).forEach(function (c) { assigned.set(c, b); });
@@ -344,7 +344,7 @@
     var date = ($('report-date') || {}).value || todayIST();
     var y = date.slice(0, 4), m = Number(date.slice(5, 7));
     var start = date, end = date;
-    if (period === 'monthly') { start = date.slice(0, 8) + '01'; end = addDays(addDays(start, 32).slice(0, 8) + '01', -1); }
+    if (period === 'weekly') { start = addDays(date, -6); end = date; } if (period === 'monthly') { start = date.slice(0, 8) + '01'; end = addDays(addDays(start, 32).slice(0, 8) + '01', -1); }
     if (period === 'quarterly') { var qm = Math.floor((m - 1) / 3) * 3 + 1; start = y + '-' + String(qm).padStart(2, '0') + '-01'; end = addDays(addDays(start, 95).slice(0, 8) + '01', -1); }
     if (period === 'yearly') { start = y + '-01-01'; end = y + '-12-31'; }
     var form = $('report-form');
@@ -354,7 +354,7 @@
     fetch('/api/admin-bookings?action=list&from=' + addDays(start, -14) + '&to=' + end, { headers: { Authorization: 'Bearer ' + key() } })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
       .then(function (d) {
-        var rows = (d.bookings || []).filter(function (b) { return b.checkIn <= end && b.checkOut >= start; });
+        var rows = (d.bookings || []).filter(function (b) { return b.checkIn <= end && b.checkOut > start; });
         var confirmed = rows.filter(function (b) { return String(b.status).toLowerCase() === 'confirmed'; });
         var cancelled = rows.filter(function (b) { return String(b.status).toLowerCase() === 'cancelled'; });
         var amt = function (b) { return Number(b.amountInr != null ? b.amountInr : (b.totalAmount || b.total || 0)) || 0; };

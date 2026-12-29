@@ -34,7 +34,7 @@ function dates(req) {
 async function insertPayment(client, { bookingId, totalAmount, amountPaid, method, note }) {
   const previous = await client.query("SELECT COALESCE(SUM(CASE WHEN p.kind='refund' THEN -p.amount_inr ELSE p.amount_inr END),0)::numeric AS paid, COUNT(*) FILTER (WHERE kind<>'refund')::int AS count FROM awara_payments p WHERE booking_id=$1::uuid", [bookingId]);
   const paidBefore = Number(previous.rows[0].paid);
-  if (amountPaid <= 0 || paidBefore + amountPaid > totalAmount) throw Object.assign(new Error("Payment cannot exceed the remaining balance."), { publicStatus: 400 });
+  if (amountPaid <= 0) throw Object.assign(new Error("Enter a valid payment amount."), { publicStatus: 400 });
   const kind = paidBefore + amountPaid >= totalAmount ? "full" : (previous.rows[0].count === 0 ? "advance" : "partial");
   const seq = await client.query("SELECT nextval('awara_receipt_sequence')::text AS value");
   const receiptNumber = `AWR-${new Date().getFullYear()}-${String(seq.rows[0].value).padStart(6, "0")}`;
@@ -507,13 +507,13 @@ async function handleReport(db, req, res) {
       const client = await db.connect();
       try {
         await client.query("BEGIN");
-        const found = await client.query("SELECT id, status FROM awara_bookings WHERE reference=$1 FOR UPDATE", [reference]);
+        const found = await client.query("SELECT id, status, stay_type, check_in::text AS check_in, check_out::text AS check_out, quantity FROM awara_bookings WHERE reference=$1 FOR UPDATE", [reference]);
         if (!found.rows.length || ["cancelled","expired"].includes(found.rows[0].status)) { await client.query("ROLLBACK"); return res.status(409).json({ error: "This booking cannot be edited." }); }
         for (const day of dayList) await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [lockKey(day, stayType)]);
         for (const day of dayList) {
           const avail = await client.query("SELECT COALESCE(i.capacity,$3::int)::int AS capacity, COALESCE(i.blocked,0)::int AS blocked, COALESCE(SUM(b.quantity),0)::int AS booked FROM (SELECT $1::date AS d) x LEFT JOIN awara_inventory i ON i.stay_date=x.d AND i.stay_type=$2 LEFT JOIN awara_bookings b ON b.id<>$4::uuid AND b.status IN ('awaiting_staff','pending_payment','confirmed') AND (b.expires_at IS NULL OR b.expires_at>now()) AND b.check_in<=x.d AND b.check_out>x.d AND (b.stay_type=$2 OR ($2='twoBhk' AND b.stay_type IN ('cooler','ac')) OR ($2 IN ('cooler','ac') AND b.stay_type='twoBhk')) GROUP BY i.capacity,i.blocked", [day, stayType, DEFAULT_CAPACITY[stayType], found.rows[0].id]);
           const row = avail.rows[0];
-          if (row.capacity - row.blocked - row.booked < quantity) { await client.query("ROLLBACK"); return res.status(409).json({ error: `Inventory is already full on ${day}.` }); }
+          const unchangedStay = found.rows[0].stay_type === stayType && found.rows[0].check_in === String(body.checkIn || "") && found.rows[0].check_out === String(body.checkOut || "") && Number(found.rows[0].quantity) === quantity; if (!unchangedStay && row.capacity - row.blocked - row.booked < quantity) { await client.query("ROLLBACK"); return res.status(409).json({ error: `Inventory is already full on ${day}.` }); }
         }
         await client.query(`UPDATE awara_bookings SET stay_type=$2, check_in=$3::date, check_out=$4::date, quantity=$5, guest_count=$6, guest_name=$7, guest_email=$8, phone=$9, note=$10, amount_inr=$11, guest_address=$12, guest_city=$13, bed_number=$14, id_number_last4=$15, guest_state=$16, guest_pin=$17, emergency_name=$18, emergency_phone=$19, id_type=COALESCE($20,id_type), updated_at=now() WHERE reference=$1`,
           [reference, stayType, body.checkIn, body.checkOut, quantity, guestCount, String(body.guestName || "").trim().slice(0,100), guestEmail, String(body.phone || "").trim().slice(0,30), String(body.note || "").trim().slice(0,500), totalAmount, String(body.guestAddress || "").trim().slice(0,300), String(body.guestCity || "").trim().slice(0,80), String(body.bedNumber || "").trim().slice(0,40), String(body.idNumberLast4 || "").replace(/\D/g,"").slice(-4), String(body.guestState || "").trim().slice(0,80), String(body.guestPin || "").trim().slice(0,12), String(body.emergencyName || "").trim().slice(0,100), String(body.emergencyPhone || "").trim().slice(0,30), ID_TYPES.has(String(body.idType || "")) ? String(body.idType) : null]);

@@ -55,7 +55,7 @@
     if (type === 'twoBhk' && guests > 5) rate = 3500;
     var gross = rate * qty * nights;
     var finalTotal = Math.max(0, gross - discount);
-    if (!/update/i.test(($('manual-submit') || {}).textContent || '')) totalEl.value = finalTotal;
+    /* Staff-entered final total is kept as-is (can exceed tariff); staff.js auto-calculates only until staff edits it. */
     var est = $('manual-estimate');
     if (est) est.textContent = money(rate) + ' × ' + qty + ' × ' + nights + (nights === 1 ? ' night' : ' nights') + ' = ' + money(gross) + (discount ? ' − discount ' + money(discount) : '') + ' → Final total ' + money(finalTotal);
   }
